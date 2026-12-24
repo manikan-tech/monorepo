@@ -6,6 +6,7 @@ Run from the service root:
 import os
 import sys
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -36,6 +37,23 @@ def test_body_matches_measurements(name):
     betas = M.solve_betas(model, rings, height, weight, *wanted)
     assert betas.shape == (1, M.NUM_BETAS)
     assert girths(model, rings, betas, height) == pytest.approx(wanted, abs=1.0)
+
+
+@pytest.mark.parametrize("name", BODIES)
+def test_tape_reads_like_a_flat_slice(name):
+    """The tape once zigzagged between vertices and read 5 cm too much at a man's waist."""
+    trimesh = pytest.importorskip("trimesh")
+    sex, height, weight, *wanted = BODIES[name]
+    model, rings = M._load_smpl_model(sex)
+    verts = M._shape_only_vertices(model, M.solve_betas(model, rings, height, weight, *wanted)).numpy().astype(float)
+    verts *= height / 100 / (verts[:, 1].max() - verts[:, 1].min())
+    mesh = trimesh.Trimesh(verts, model.faces, process=False)
+    for ring, want in zip(("chest", "waist", "hip"), wanted):
+        a, b, t = rings[ring]
+        level = (verts[a] + (verts[b] - verts[a]) * t[:, None])[:, 1].mean()
+        outlines = mesh.section([0, 1, 0], [0, level, 0]).discrete
+        torso = max(np.linalg.norm(np.diff(o, axis=0), axis=1).sum() for o in outlines if abs(o[:, 0].mean()) < 0.12)
+        assert torso * 100 == pytest.approx(want, abs=1.5)
 
 
 def test_dressed_and_plain_avatars_share_one_fit(monkeypatch):

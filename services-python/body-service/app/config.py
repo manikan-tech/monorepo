@@ -72,5 +72,3 @@ OPT_SHAPE_PRIOR: float = 0.05  # L2 shape prior — keeps body "athletic" unless
 OPT_BETA_CLAMP: float = 4.0  # general clamp for β₂…β₉
 OPT_BETA_CLAMP_01: float = 5.0  # looser clamp for β₀, β₁ (mass & height PCA)
 OPT_BETA_INIT: float = 0.1  # small positive init — nudge optimizer off saddle point
-RING_Y_BAND: float = 0.012  # ±1.2 cm Y-band (tighter = fewer vertices = cleaner ring)
-RING_X_MAX: float = 0.25  # exclude arm/leg vertices beyond this |X|
