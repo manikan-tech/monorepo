@@ -15,7 +15,7 @@ that much too slim. It now measures on a flat level. The libraries baked before
 that (`pants_physics_male`, `pants_physics_female`, `tshirt_physics`) still use
 the old bodies' numbers on their axes. The male pants waist axis is off by about
 5 cm, half a grid step. Re-key or re-bake it before turning on
-`MANIKAN_PANTS_DRAPE=physics` (off by default). `tshirt_clo` is not affected.
+`MANIKAN_PANTS_DRAPE=physics` (off by default). Cuts in `tee_cuts/` are not affected.
 
 ---
 

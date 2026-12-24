@@ -262,12 +262,13 @@ The delta library and clean template are loaded once into a process-wide
 `MANIKAN_PHYSICS_DRAPE` env var; any failure (or a female request) falls back to
 the Pipeline 1 kinematic fit, so avatar generation is never blocked.
 
-**Which library.** `MANIKAN_TEE_LIBRARY` names the folder under `models/garments/`.
-The default, `tshirt_clo`, holds 225 CLO3D simulations: five sizes with a flat
-chest of 52 to 68 cm on 45 bodies, with a belly axis. `tshirt_physics` is the
-Blender library that sections 1 to 6 describe (44 to 68 cm, no belly axis). Every
-tee uses the chosen library whatever its own cut, and a size whose flat chest is
-outside the library gets the nearest one.
+**Which library.** A request may name a `garment_cut`: a folder under
+`models/garments/tee_cuts/` baked for one product. The store sends it when the
+product has one. Every other tee uses `tshirt_physics`, the general library that
+sections 1 to 6 describe, unless `MANIKAN_DEFAULT_TEE_CUT` names a cut. A cut that
+is not installed is logged and replaced by the default. The size is the one whose
+flat chest is nearest to the product's, so a product must carry its cut's real
+measurements.
 
 **Belly axis (optional).** Chest and height alone cannot tell a flat stomach from
 a big one, so a library may add belly bodies. `delta` is then

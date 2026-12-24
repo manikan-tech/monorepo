@@ -210,6 +210,7 @@ export async function POST(request: NextRequest) {
             color_hex: second.product.garmentColorHex,
             garment_chest_cm: second.variant.garmentChestCm,
             garment_waist_cm: second.variant.garmentWaistCm,
+            garment_cut: second.product.garmentCut,
             product_id: second.product.id,
             product_image_url: second.imageUrl,
         };
@@ -246,6 +247,8 @@ export async function POST(request: NextRequest) {
                 garment_hip_cm: variant.garmentHipCm,
                 garment_inseam_cm: variant.garmentInseamCm,
                 garment_rise_cm: variant.garmentRiseCm,
+                // The shirt baked for this product; null = the default one.
+                garment_cut: product.garmentCut,
                 product_id: product.id,
                 product_image_url: productImageUrl,
                 // Omitted entirely when there is no second garment, so the

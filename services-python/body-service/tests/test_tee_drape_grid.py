@@ -100,12 +100,58 @@ def test_library_that_does_not_fit_its_axes_is_refused(tmp_path, grid, axes):
         make(tmp_path, random_delta(*grid), **axes)
 
 
-@pytest.mark.parametrize("name, sizes", [("tshirt_clo", [52, 56, 60, 64, 68]), ("tshirt_physics", P.SIZE_CHEST_CM)])
-def test_libraries_in_the_repo_load(name, sizes):
-    garments = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "garments")
-    P.G._binding_cache.pop("physics", None)
-    draper = P.PhysicsDraper(os.path.join(garments, name))
-    P.G._binding_cache.pop("physics", None)
+GARMENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "garments")
+
+
+@pytest.mark.parametrize("folder, sizes, has_belly", [
+    ("tee_cuts/relaxed-tee", [52, 56, 60, 64, 68], True), ("tshirt_physics", P.SIZE_CHEST_CM, False)])
+def test_libraries_in_the_repo_load(folder, sizes, has_belly):
+    draper = P.PhysicsDraper(os.path.join(GARMENTS, folder))
     assert draper.size_axis == sizes
     assert np.isfinite(draper.delta).all()
-    assert (draper.belly_axis is not None) == (name == "tshirt_clo")
+    assert (draper.belly_axis is not None) == has_belly
+
+
+@pytest.fixture
+def cuts(tmp_path, monkeypatch):
+    """A general library plus cuts "boxy" and "slim", and a broken one."""
+    for name, size in (("general", 3), ("cuts/boxy", 2), ("cuts/slim", 1)):
+        (tmp_path / name).mkdir(parents=True)
+        make(tmp_path / name, random_delta(size, 5, 5), size_chest_cm=[50, 60, 70][:size])
+    (tmp_path / "cuts/broken").mkdir()
+    monkeypatch.setattr(P, "_ASSET_DIR", str(tmp_path / "general"))
+    monkeypatch.setattr(P, "_CUTS_DIR", str(tmp_path / "cuts"))
+    monkeypatch.setattr(P, "_DRAPERS", {})
+    monkeypatch.setattr(P, "DEFAULT_TEE_CUT", "")
+
+
+def test_each_product_gets_its_own_cut(cuts):
+    assert P.tee_cuts() == {"boxy": [50, 60], "slim": [50]}
+    assert len(P.get_draper("boxy").size_axis) == 2
+    assert len(P.get_draper("slim").size_axis) == 1
+    assert P.get_draper("boxy") is P.get_draper("boxy")
+
+
+@pytest.mark.parametrize("cut", [None, "", "missing", "broken", "../general", "cuts/boxy", "BOXY"])
+def test_no_cut_or_a_bad_one_gives_the_general_shirt(cuts, cut):
+    assert len(P.get_draper(cut).size_axis) == 3
+
+
+def test_default_cut_setting(cuts, monkeypatch):
+    monkeypatch.setattr(P, "DEFAULT_TEE_CUT", "slim")
+    assert len(P.get_draper().size_axis) == 1
+    assert len(P.get_draper("missing").size_axis) == 1
+    assert len(P.get_draper("boxy").size_axis) == 2
+    monkeypatch.setattr(P, "DEFAULT_TEE_CUT", "missing")
+    assert len(P.get_draper().size_axis) == 3
+
+
+def test_two_cuts_keep_their_own_binding(tmp_path):
+    """The binding cache once had one entry for every tee library."""
+    (tmp_path / "a").mkdir(), (tmp_path / "b").mkdir()
+    a = make(tmp_path / "a", random_delta(5, 5, 5))
+    np.savez(tmp_path / "b/template.npz", verts=VERTS * 1.5, faces=FACES)
+    for name in ("ref_body", "delta_library"):
+        (tmp_path / "b" / f"{name}.npz").write_bytes((tmp_path / "a" / f"{name}.npz").read_bytes())
+    b = P.PhysicsDraper(str(tmp_path / "b"))
+    assert not np.allclose(a.binding["offset"], b.binding["offset"])

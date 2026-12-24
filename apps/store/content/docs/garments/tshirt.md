@@ -241,6 +241,10 @@ Try-on eligibility (`isProductTryOnEnabled`) requires two things on a product, c
 
 These are set through `PUT /api/retailer/products/[id]/tryon-config`, a session-authenticated, tenant-isolated dashboard endpoint: it validates the colour format, checks every variant supplies a positive number for every required field, and commits the colour plus all variant updates in one atomic transaction — a product is never left half-configured. A product missing any required field for its category simply reports `isTryOnEnabled: false`.
 
+### A product's own cut
+
+By default every men's tee is draped with the same general shirt. A client's custom cut can be simulated in CLO3D, installed in body-service under `models/garments/tee_cuts/<id>/`, and assigned to a product by an admin (retailer page, "3D cuts"). It is stored in `Product.garmentCut`. The product's flat chest per size must match the cut's sizes.
+
 ### What a shopper experiences
 
 The storefront's try-on widget collects the shopper's five measurements (or a saved 3D avatar), and calls the Store's own proxy — never body-service directly. The proxy resolves the product's stored garment colour and measurements from Postgres, attaches the internal service key, and forwards to `POST /generate-dressed-avatar`. The response streams back as a GLB the storefront's 3D viewer renders directly. A missing or unresolvable product photo falls back to a flat colour fill — texturing is a visual enhancement, never a reason avatar generation should fail.
