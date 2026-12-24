@@ -247,7 +247,7 @@ Men's tees are draped with the `relaxed-tee` cut unless the product has its own 
 
 ### Recommended size
 
-Each size also says which body it is made for: `ProductVariant.chestCm`, the shopper's chest in cm round. The 3D widget and the size assistant both recommend the size whose `chestCm` is closest to the shopper's chest. The `relaxed-tee` sizes use the middle of the European men's letter sizes (S 90, M 98, L 106, XL 114, XXL 122), which leaves 14 cm of room. Without `chestCm` on every size, the widget compares the garment's own width with the body and picks the tightest size, which is wrong for a loose cut.
+Each size also says which body it is made for: `ProductVariant.chestCm`, the shopper's chest in cm round. The 3D widget and the size assistant both recommend the size whose `chestCm` is closest to the shopper's chest. The `relaxed-tee` sizes are S 90, M 98, L 106, XL 114 and XXL 122: the middle of the European men's letter sizes up to XL, then one more equal step. That leaves 14 cm of room. Without `chestCm` on every size, the widget compares the garment's own width with the body and picks the tightest size, which is wrong for a loose cut.
 
 ### Colour
 

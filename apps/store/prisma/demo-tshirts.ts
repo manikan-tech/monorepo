@@ -44,8 +44,9 @@ interface DemoTshirt {
 // All six are the same shirt, the CLO3D cut "relaxed-tee" baked into body-service,
 // in different colours. These are its pattern measurements: the size a shopper
 // picks is matched to a baked size by its chest width, so keep them equal.
-// bodyChest is the middle of the European men's letter sizes (EN 13402-3: S 86-94,
-// M 94-102, L 102-110, XL 110-118) and leaves 14 cm of ease, a relaxed fit.
+// bodyChest follows the European men's letter sizes (EN 13402-3: S 86-94, M 94-102,
+// L 102-110, XL 110-118, XXL 118-129) in equal 8 cm steps, the middle of S to XL.
+// It leaves 14 cm of ease, a relaxed fit.
 const RELAXED_TEE = "relaxed-tee";
 const RELAXED_TEE_SIZES: Record<string, DemoTshirtSize> = {
     S:   { chest: 52, length: 74, sleeve: 19, shoulder: 45.5, bodyChest: 90 },
