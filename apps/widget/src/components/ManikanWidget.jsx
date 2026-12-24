@@ -217,7 +217,15 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
     const measurements = { heightCm: height, weightKg: weight, chestCm: chest, waistCm: waist, hipsCm: hips }
     try {
       console.info('[Manikan Widget] Sending measurements to Store orchestrator', { productId: product.id })
+      // The size advice is a separate service with its own key and plan. A shop
+      // that has only the 3D try-on is refused there, and that must not stop the
+      // 3D fit: the size then comes from the garment's own measurements.
       const result = await processWidgetFit({ productId: product.id, measurements })
+        .catch((err) => {
+          if (!product.isTryOnEnabled) throw err
+          console.warn('[Manikan Widget] No size advice, using the size chart:', err.message)
+          return null
+        })
       setFitResult(result)
       const serverSize = result?.recommendation?.recommendedSize
       const size = serverSize && product.sizes[serverSize] ? serverSize : localRecommendedSize

@@ -199,17 +199,12 @@ possible.
   product for the life of the server process, since a product's photo never
   changes between requests.
 
-## Idle jiggle (frontend-only polish)
+## No idle motion on the garment
 
-A small amount of idle motion is added purely on the frontend
-(`TryOnViewer.jsx`), with **no backend changes and no effect on fit**:
-garment vertices near the hem sway gently, weighted by height so the effect
-fades to zero at the shoulder/collar (computed from the loaded mesh's own
-bounding box at render time — no extra data needed from the backend). Vertex
-normals are recomputed every frame after the position update, since lighting
-computed against stale rest-pose normals for displaced geometry produces
-visibly wrong shading, most noticeably at high-curvature areas like the
-collar.
+The viewer (`TryOnViewer.jsx`) shows the garment exactly as it was draped. It
+used to sway the hem by up to 9 mm, which is more than the cloth's gap to the
+hips, so the body showed through the shirt. Normals are computed once at load,
+because the GLB carries none.
 
 ## API changes
 
@@ -241,7 +236,7 @@ undertaking and out of scope for this pass.
 | `backend/garment.py` | The whole Tier-1 fitting pipeline: template loading, seam welding, binding, deformation, size looseness, smoothing, push-out, texture preparation, GLB assembly. |
 | `backend/main.py` | `generate_dressed_avatar_mesh_v2` (new pipeline entry point), `_load_product_texture` (cached, fallback-safe photo loading), the `product_id` field on the request payload, and the `MANIKAN_DRESSED_ENGINE` rollback flag. |
 | `backend/models/garments/tshirt_mgn/` | Garment template metadata and license notice. The actual mesh/scan files are git-ignored — see the License note above. |
-| `frontend/src/components/TryOnViewer.jsx` | Renders the two-node (body + garment) glTF scene: material selection (texture vs. flat colour vs. skin), double-sided garment rendering, and the idle jiggle. |
+| `frontend/src/components/TryOnViewer.jsx` | Renders the two-node (body + garment) glTF scene: material selection (texture vs. flat colour vs. skin), and double-sided garment rendering. |
 | `frontend/src/components/ManikanWidget.jsx` | Sends `product_id` alongside the existing measurement/size payload. |
 
 ## Requirements added

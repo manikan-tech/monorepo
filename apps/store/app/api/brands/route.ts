@@ -9,7 +9,6 @@ export async function GET(request: NextRequest) {
             where: { 
                 isActive: true,
                 retailer: { isActivated: true },
-                brand: { not: null } 
             }
         });
 

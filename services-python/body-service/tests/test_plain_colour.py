@@ -35,3 +35,14 @@ def test_layered_garment():
 def test_only_tees_skip_the_photo(monkeypatch, category, loaded):
     monkeypatch.setattr(M, "_load_product_texture", lambda url, colour: "photo")
     assert (M._garment_texture(category, "https://x/y.png", HEX) == "photo") is loaded
+
+
+@pytest.mark.skipif(not (M.MODEL_DIR / "smpl" / "SMPL_MALE.pkl").exists(), reason="licensed SMPL file not here")
+def test_tee_worn_with_pants_keeps_its_colour():
+    size = {"garment_chest_cm": 56.0, "garment_waist_cm": 40.0}
+    glb = M.generate_layered_avatar_mesh(
+        "male", 175, 75, 96, 82, 96,
+        upper={"category": "tshirt", "color_hex": HEX, **size},
+        lower={"category": "pants", "color_hex": "#c2a878", **size})
+    assert colour(glb, "tshirt") == (0x1F, 0x26, 0x39)
+    assert colour(glb, "pants") == (0xC2, 0xA8, 0x78)
