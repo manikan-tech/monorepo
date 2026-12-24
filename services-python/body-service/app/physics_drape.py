@@ -12,7 +12,8 @@ At runtime we do NOT simulate. We:
   1. kinematically fit the same clean template to the (relaxed-pose) body,
      using the identical steps the deltas were baked against,
   2. bilinearly interpolate the drape delta from the body's build/height within
-     the chosen size's slab (size is a discrete catalog choice, never blended),
+     the chosen size's slab (size is a discrete catalog choice, never blended);
+     a library baked with a belly axis is also interpolated over the waist,
   3. add it -> a physics-quality drape in milliseconds.
 
 Validated end-to-end: holdout interpolation error 0.7-2.6 mm mean (80-93% of the
@@ -35,11 +36,11 @@ logger = logging.getLogger(__name__)
 # flat backend/ layout (mirrors garment.py's GARMENT_DIR adjustment).
 _ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "garments", "tshirt_physics")
 
-# Grid axes — MUST match tools/drape_bake/phase4_grid.py exactly.
+# Grid axes — MUST match tools/drape_bake/phase4_grid.py exactly. They apply to
+# a library that does not carry its own axes (see PhysicsDraper).
 BUILD_CHEST_CM = [84.0, 92.0, 100.0, 108.0, 116.0]   # build axis, keyed on chest
 SIZE_CHEST_CM = [44.0, 50.0, 56.0, 62.0, 68.0]       # S, M, L, XL, XXL (flat chest)
 HEIGHT_CM = [162.0, 169.0, 175.0, 181.0, 188.0]      # height axis
-SIZE_LABELS = ["S", "M", "L", "XL", "XXL"]
 RELAXED_SHOULDER_ANGLE = 0.65                        # matches the baked grid's pose
 
 
@@ -56,7 +57,17 @@ def _frac_index(nodes, value: float) -> float:
 
 
 class PhysicsDraper:
-    """Loads the delta library + clean template once; drapes bodies cheaply."""
+    """Loads the delta library + clean template once; drapes bodies cheaply.
+
+    delta_library.npz holds `delta` in one of two shapes:
+      (size, build, height, V, 3)         today's 5x5x5 grid
+      (size, build, height, belly, V, 3)  a grid that also has belly bodies
+    The belly shape needs two more arrays: `belly_extra_cm`, the axis, and
+    `build_waist_cm`, the normal waist of each build. A body's belly position is
+    its waist minus the normal waist for its chest. Without that axis two
+    shoppers with the same chest and height get the same delta, however big the
+    stomach. A library may also carry `size_chest_cm`, `build_chest_cm` and
+    `height_cm`; the constants above are used for any that are missing."""
 
     def __init__(self, asset_dir: str = _ASSET_DIR):
         tpl = np.load(os.path.join(asset_dir, "template.npz"))
@@ -68,8 +79,29 @@ class PhysicsDraper:
         self.ref_faces = rb["faces"].astype(np.int64)
 
         lib = np.load(os.path.join(asset_dir, "delta_library.npz"))
-        self.delta = lib["delta"].astype(np.float32)   # (5,5,5,V,3)
-        assert self.delta.shape[3] == len(self.template_verts), "delta/template vertex mismatch"
+        delta = lib["delta"].astype(np.float32)
+
+        def axis(name, default):
+            return [float(x) for x in lib[name]] if name in lib.files else default
+        self.size_axis = axis("size_chest_cm", SIZE_CHEST_CM)
+        self.build_axis = axis("build_chest_cm", BUILD_CHEST_CM)
+        self.height_axis = axis("height_cm", HEIGHT_CM)
+        self.belly_axis = axis("belly_extra_cm", None)
+        self.build_waist = axis("build_waist_cm", None)
+        if delta.ndim == 5:
+            if self.belly_axis is not None:
+                raise ValueError("library has belly_extra_cm but its delta has no belly dimension")
+            delta = delta[:, :, :, None]               # one belly node, so one code path below
+        elif self.belly_axis is None or self.build_waist is None:
+            raise ValueError("a delta with a belly dimension needs belly_extra_cm and build_waist_cm")
+        self.delta = delta                             # (size, build, height, belly, V, 3)
+        grid = (len(self.size_axis), len(self.build_axis), len(self.height_axis),
+                len(self.belly_axis) if self.belly_axis is not None else 1)
+        if delta.shape[:4] != grid or delta.shape[4:] != (len(self.template_verts), 3):
+            raise ValueError(f"delta shape {delta.shape} does not match grid {grid} "
+                             f"and template {len(self.template_verts)} verts")
+        if self.build_waist is not None and len(self.build_waist) != len(self.build_axis):
+            raise ValueError("build_waist_cm needs one waist per build")
 
         self.uv = G._compute_planar_uv(self.template_verts)
         # Bind the template to the relaxed reference body ONCE (same binding the
@@ -81,29 +113,39 @@ class PhysicsDraper:
     def grid_coords(self, chest_cm: float, height_cm: float, garment_chest_cm: float):
         """(size_idx discrete, build_frac, height_frac). Size selects an exact
         slab (nearest catalog size) — never interpolated across sizes."""
-        size_idx = int(np.argmin([abs(garment_chest_cm - s) for s in SIZE_CHEST_CM]))
-        build_frac = _frac_index(BUILD_CHEST_CM, chest_cm)
-        height_frac = _frac_index(HEIGHT_CM, height_cm)
+        size_idx = int(np.argmin([abs(garment_chest_cm - s) for s in self.size_axis]))
+        build_frac = _frac_index(self.build_axis, chest_cm)
+        height_frac = _frac_index(self.height_axis, height_cm)
         return size_idx, build_frac, height_frac
 
-    def _interp_delta(self, size_idx: int, build_frac: float, height_frac: float) -> np.ndarray:
-        """Bilinear over build x height within the selected size slab."""
-        i0, k0 = int(np.floor(build_frac)), int(np.floor(height_frac))
-        fb, fh = build_frac - i0, height_frac - k0
-        acc = np.zeros_like(self.delta[0, 0, 0])
+    def belly_coord(self, chest_cm: float, waist_cm: Optional[float]) -> float:
+        """Fractional belly index, clamped to the grid. 0.0 when the library has
+        no belly axis or the waist is unknown (treated as a normal waist)."""
+        if self.belly_axis is None:
+            return 0.0
+        extra = 0.0 if waist_cm is None else \
+            waist_cm - float(np.interp(chest_cm, self.build_axis, self.build_waist))
+        return _frac_index(self.belly_axis, extra)
+
+    def _interp_delta(self, size_idx: int, build_frac: float, height_frac: float,
+                      belly_frac: float = 0.0) -> np.ndarray:
+        """Linear over build x height (x belly) within the selected size slab."""
+        i0, k0, m0 = (int(np.floor(x)) for x in (build_frac, height_frac, belly_frac))
+        fb, fh, fw = build_frac - i0, height_frac - k0, belly_frac - m0
+        acc = np.zeros_like(self.delta[0, 0, 0, 0])
+        # a weight is 0 whenever its upper node would be past the end of the axis
         for di, wb in ((0, 1 - fb), (1, fb)):
             for dk, wh in ((0, 1 - fh), (1, fh)):
-                w = wb * wh
-                if w:
-                    acc += w * self.delta[size_idx, min(i0 + di, 4), min(k0 + dk, 4)]
+                for dm, wm in ((0, 1 - fw), (1, fw)):
+                    w = wb * wh * wm
+                    if w:
+                        acc += w * self.delta[size_idx, i0 + di, k0 + dk, m0 + dm]
         return acc
 
-    def drape(self, body_verts: np.ndarray, body_faces: np.ndarray, lbs_weights: np.ndarray,
-              chest_cm: float, height_cm: float,
-              garment_chest_cm: float, body_chest_cm: float):
-        """Return (draped_garment_verts, faces, uv). body_verts MUST be in the
-        relaxed pose (whole-avatar-relaxed for the tee category)."""
-        # 1) reproduce the EXACT kinematic fit the deltas were baked against
+    def kinematic_fit(self, body_verts, body_faces, lbs_weights,
+                      garment_chest_cm, body_chest_cm, body_mesh=None):
+        """The EXACT fit the deltas are baked against. Anything that builds a
+        delta library must call this, so the two can never drift apart."""
         kin = G.deform_garment(self.binding, body_verts, body_faces)
         if garment_chest_cm is not None and body_chest_cm is not None:
             try:
@@ -111,20 +153,34 @@ class PhysicsDraper:
                                              garment_chest_cm, body_chest_cm, self.ref_verts)
             except ValueError:
                 pass  # size tighter than body -> plain fit (matches grid)
-        # one collision mesh for both push-outs in this request (bit-identical)
-        body_mesh = G.body_proximity_mesh(body_verts, body_faces)
         kin, _ = G.resolve_interpenetration(kin, body_verts, body_faces, margin=0.006, iters=3,
                                             body_mesh=body_mesh)
+        return kin
+
+    def drape(self, body_verts: np.ndarray, body_faces: np.ndarray, lbs_weights: np.ndarray,
+              chest_cm: float, height_cm: float,
+              garment_chest_cm: float, body_chest_cm: float,
+              waist_cm: Optional[float] = None):
+        """Return (draped_garment_verts, faces, uv). body_verts MUST be in the
+        relaxed pose (whole-avatar-relaxed for the tee category). waist_cm only
+        matters for a library with a belly axis."""
+        # one collision mesh for both push-outs in this request (bit-identical)
+        body_mesh = G.body_proximity_mesh(body_verts, body_faces)
+        # 1) reproduce the EXACT kinematic fit the deltas were baked against
+        kin = self.kinematic_fit(body_verts, body_faces, lbs_weights,
+                                 garment_chest_cm, body_chest_cm, body_mesh=body_mesh)
 
         # 2) interpolate + apply the physics delta
         size_idx, build_frac, height_frac = self.grid_coords(chest_cm, height_cm, garment_chest_cm)
-        draped = kin + self._interp_delta(size_idx, build_frac, height_frac)
+        belly_frac = self.belly_coord(chest_cm, waist_cm)
+        draped = kin + self._interp_delta(size_idx, build_frac, height_frac, belly_frac)
 
         # 3) light cleanup for any interpolation-induced skin poke
         draped, n_push = G.resolve_interpenetration(draped, body_verts, body_faces, margin=0.004,
                                                     iters=2, body_mesh=body_mesh)
-        logger.info("Physics drape: size=%s build_frac=%.2f height_frac=%.2f, %d verts pushed",
-                    SIZE_LABELS[size_idx], build_frac, height_frac, n_push)
+        logger.info("Physics drape: size=%.0fcm build_frac=%.2f height_frac=%.2f belly_frac=%.2f, "
+                    "%d verts pushed", self.size_axis[size_idx], build_frac, height_frac,
+                    belly_frac, n_push)
         return draped, self.template_faces, self.uv
 
 
