@@ -299,6 +299,8 @@ def build_layered_glb(
         gv = layer["verts"] * scale
         gf = layer["faces"]
         tex, uv = layer.get("texture_image"), layer.get("uv")
+        if tex is None and uv is not None:
+            tex = G.solid_texture(layer["color_hex"])
         if tex is not None and uv is not None:
             material = trimesh.visual.material.PBRMaterial(
                 baseColorTexture=tex, metallicFactor=0.0, roughnessFactor=0.75)

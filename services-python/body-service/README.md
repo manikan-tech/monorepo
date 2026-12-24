@@ -29,8 +29,8 @@ Returns `model/gltf-binary` (a `.glb` file).
   "garment_sleeve_cm": 21, "garment_shoulder_cm": 46 }
 ```
 Optional `product_image_url` (absolute URL of the product's flat-lay photo)
-textures the garment with it (recoloured to `tshirt_color_hex`, shading
-preserved); on any failure it falls back to a flat colour fill. Engine toggles:
+textures pants with it (recoloured to `tshirt_color_hex`, shading
+preserved); on any failure, and always on tees, the plain colour is used. Engine toggles:
 `MANIKAN_DRESSED_ENGINE=v1` (legacy vertex-paint garment), `MANIKAN_PHYSICS_DRAPE=0`
 (kinematic fit only).
 
@@ -91,7 +91,7 @@ All settings live in [`app/config.py`](app/config.py) and are env-overridable:
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins (set explicitly in prod) |
 | `BODY_SERVICE_KEY` | *(unset)* | Shared secret the Store's proxy must send as `X-Manikan-Internal-Key`. **Required in every non-local deployment** — this service has no other auth of its own, so an unset key means every `/generate-*` request is rejected (fails closed), not open. |
 | `BODY_SERVICE_KEY_PREVIOUS` | *(unset)* | Optional second accepted value, for zero-downtime key rotation. |
-| `MANIKAN_DEFAULT_TEE_CUT` | *(empty)* | Baked cut from `models/garments/tee_cuts/` for tees whose product has none of its own. Empty = the general `tshirt_physics` library |
+| `MANIKAN_DEFAULT_TEE_CUT` | `relaxed-tee` | Baked cut from `models/garments/tee_cuts/` for tees whose product has none of its own. Empty = the general `tshirt_physics` library |
 | `OPT_ITERATIONS` | `600` | Most Adam steps per body fit; it stops earlier once the body matches (usually about 130) |
 | `OPT_LR` | `0.05` | Optimiser learning rate |
 

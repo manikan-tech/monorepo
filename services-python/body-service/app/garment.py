@@ -1126,6 +1126,12 @@ def _hex_to_rgb(color_hex: str) -> Tuple[int, int, int]:
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
+def solid_texture(color_hex: str) -> Image.Image:
+    """A plain fabric colour as a small texture. Viewers read a texture as sRGB,
+    like the hex, but vertex colours as linear, which shows the hex far too pale."""
+    return Image.new("RGB", (4, 4), _hex_to_rgb(color_hex))
+
+
 def build_dressed_glb(
     body_verts: np.ndarray,
     body_faces: np.ndarray,
@@ -1160,6 +1166,8 @@ def build_dressed_glb(
 
     body_mesh = trimesh.Trimesh(bv, body_faces, process=False)
 
+    if texture_image is None and garment_uv is not None:
+        texture_image = solid_texture(color_hex)
     if texture_image is not None and garment_uv is not None:
         material = trimesh.visual.material.PBRMaterial(
             baseColorTexture=texture_image,
