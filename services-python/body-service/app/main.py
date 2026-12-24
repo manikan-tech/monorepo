@@ -4,11 +4,11 @@ Manikan SMPL Engine — v2  (Differentiable Optimisation)
 Generates static 3D human avatars (A-pose, .glb) from body measurements
 using a **differentiable optimisation loop** that solves for SMPL β
 parameters by minimising the error between user-provided measurements
-and *actual vertex-ring measurements* on the generated mesh.
+and *actual ring measurements* on the generated mesh.
 
 Architecture (v2):
     1. FastAPI receives body measurements (height, weight, chest, waist, hips).
-    2. At startup, vertex "measurement rings" are pre-computed on the mean
+    2. At startup, "measurement rings" are pre-computed on the mean
        SMPL body using landmark indices from the SMPL-Anthropometry project.
     3. An Adam optimiser iteratively adjusts 10 β parameters so that the
        circumferences measured on the SMPL mesh converge to the targets.
@@ -29,7 +29,7 @@ import math
 from contextlib import asynccontextmanager
 from enum import Enum
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -59,8 +59,6 @@ from .config import (
     OPT_LR,
     OPT_SHAPE_PRIOR,
     PORT,
-    RING_X_MAX,
-    RING_Y_BAND,
     USE_GARMENT_V2,
     USE_PHYSICS_DRAPE,
 )
@@ -124,75 +122,63 @@ SMPL_LANDMARKS = {
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  VERTEX RING EXTRACTION  (pre-computed once per gender at startup)
+#  MEASUREMENT RING EXTRACTION  (pre-computed once per gender at startup)
 # ═══════════════════════════════════════════════════════════════════════════
-# A "vertex ring" is an ordered list of vertex indices that form a closed
-# loop around the torso at a given Y-height.  Summing adjacent-vertex
-# Euclidean distances around this ring gives a differentiable circumference.
+# A "ring" is an ordered list of points on mesh edges that form a closed, level
+# loop around the torso at a given Y-height.  Summing the distances between
+# neighbouring points gives a differentiable circumference.
 
-_ring_cache: Dict[str, Dict[str, List[int]]] = {}
+Ring = Tuple[np.ndarray, np.ndarray, np.ndarray]  # see _extract_level_ring
+
+_ring_cache: Dict[str, Dict[str, Ring]] = {}
 
 
-def _extract_vertex_ring(
-    verts: np.ndarray,
-    target_y: float,
-    y_band: float = RING_Y_BAND,
-    x_max: float = RING_X_MAX,
-    min_verts: int = 12,
-) -> List[int]:
+def _extract_level_ring(verts: np.ndarray, faces: np.ndarray, target_y: float) -> Ring:
     """
-    Extract an ordered ring of vertex indices at a horizontal cross-section.
+    The torso's outline at height target_y, as ordered points on mesh edges.
 
-    Algorithm:
-        1. Select vertices with Y ∈ [target_y − band, target_y + band]
-        2. Exclude vertices with |X| > x_max  (filters arms in A-pose)
-        3. Project selected vertices to the XZ plane
-        4. Compute the 2D convex hull — this gives ONLY the outermost
-           perimeter vertices, eliminating interior vertices that would
-           cause a criss-cross path and inflate the circumference
-        5. Return the hull-ordered index list (closed ring)
-
-    The ring is computed on the *mean shape* (β=0) mesh.  Because SMPL
-    topology is fixed, the same vertex indices form a valid ring for any β.
+    Returns (a, b, t): point i sits at verts[a] + t * (verts[b] - verts[a]).
+    Those points lie on one flat level of the mean shape and are linear in the
+    vertices, so the same ring measures any β. A ring of whole vertices zigzags
+    up and down between mesh rows, which read about 5 cm too much at a man's
+    waist and 3 cm at the chest, so the fitted bodies came out too slim.
     """
-    from scipy.spatial import ConvexHull
+    above = verts[:, 1] > target_y
+    neighbours: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
+    for face in faces[(above[faces].sum(axis=1) % 3) != 0]:
+        crossed = [(min(i, j), max(i, j)) for i, j in zip(face, np.roll(face, -1))
+                   if above[i] != above[j]]
+        neighbours.setdefault(crossed[0], []).append(crossed[1])
+        neighbours.setdefault(crossed[1], []).append(crossed[0])
 
-    y_coords = verts[:, 1]
-    x_coords = verts[:, 0]
-
-    mask = (np.abs(y_coords - target_y) < y_band) & (np.abs(x_coords) < x_max)
-    indices = np.where(mask)[0]
-
-    # Widen band if too few vertices captured
-    while len(indices) < min_verts and y_band < 0.06:
-        y_band *= 1.5
-        mask = (np.abs(y_coords - target_y) < y_band) & (
-            np.abs(x_coords) < x_max
-        )
-        indices = np.where(mask)[0]
-
-    if len(indices) < 4:
-        logger.warning(
-            "Ring extraction: only %d vertices at Y=%.4f (band=%.4f, x_max=%.3f)",
-            len(indices), target_y, y_band, x_max,
-        )
-        # Fallback: sort by angle
-        selected = verts[indices]
-        cx, cz = selected[:, 0].mean(), selected[:, 2].mean()
-        angles = np.arctan2(selected[:, 2] - cz, selected[:, 0] - cx)
-        return indices[np.argsort(angles)].tolist()
-
-    # Project to XZ plane and compute convex hull
-    selected_xz = verts[indices][:, [0, 2]]  # (N, 2) — X and Z coords
-    hull = ConvexHull(selected_xz)
-    hull_order = hull.vertices  # indices into 'selected_xz' in CCW order
-
-    return indices[hull_order].tolist()
+    best, best_length = None, 0.0
+    unseen = set(neighbours)
+    while unseen:
+        loop = [unseen.pop()]
+        while True:
+            step = [e for e in neighbours[loop[-1]] if e in unseen]
+            if not step:
+                break
+            unseen.discard(step[0])
+            loop.append(step[0])
+        a, b = np.array(loop).T
+        t = (target_y - verts[a, 1]) / (verts[b, 1] - verts[a, 1])
+        points = verts[a] + (verts[b] - verts[a]) * t[:, None]
+        steps = np.linalg.norm(np.roll(points, -1, axis=0) - points, axis=1)
+        length = steps.sum()
+        # the torso is the longest outline around the body's centre line
+        if abs(points[:, 0].mean()) < 0.12 and length > best_length:
+            # a level that runs through a vertex gives the same point several times
+            keep = steps > 1e-7
+            best, best_length = (a[keep], b[keep], t[keep]), length
+    if best is None:
+        raise ValueError(f"no torso outline at height {target_y:.3f}")
+    return best
 
 
-def _precompute_rings(model) -> Dict[str, List[int]]:
+def _precompute_rings(model) -> Dict[str, Ring]:
     """
-    Run a β=0 forward pass and extract vertex rings for chest, waist, hip.
+    Run a β=0 forward pass and extract level rings for chest, waist, hip.
 
     The Y-height of each ring is determined by the SMPL-Anthropometry
     landmark positions:
@@ -208,7 +194,8 @@ def _precompute_rings(model) -> Dict[str, List[int]]:
             body_pose=torch.zeros(1, 69, dtype=torch.float32, device=DEVICE),
             return_verts=True,
         )
-    verts = output.vertices.squeeze(0).cpu().numpy()  # (6890, 3)
+    verts = output.vertices.squeeze(0).cpu().numpy().astype(np.float64)  # (6890, 3)
+    faces = np.asarray(model.faces, dtype=np.int64)
 
     # Landmark Y-coordinates on the mean shape
     chest_y = (
@@ -224,15 +211,15 @@ def _precompute_rings(model) -> Dict[str, List[int]]:
     hip_y = verts[SMPL_LANDMARKS["PUBIC_BONE"], 1]
 
     rings = {
-        "chest": _extract_vertex_ring(verts, chest_y),
-        "waist": _extract_vertex_ring(verts, waist_y),
-        "hip":   _extract_vertex_ring(verts, hip_y, x_max=0.30),  # hips are wider
+        "chest": _extract_level_ring(verts, faces, chest_y),
+        "waist": _extract_level_ring(verts, faces, waist_y),
+        "hip":   _extract_level_ring(verts, faces, hip_y),
     }
 
     for name, ring in rings.items():
         logger.info(
-            "  Ring %-6s: %3d vertices at Y ≈ %.4f",
-            name, len(ring),
+            "  Ring %-6s: %3d points at Y ≈ %.4f",
+            name, len(ring[0]),
             {"chest": chest_y, "waist": waist_y, "hip": hip_y}[name],
         )
 
@@ -258,21 +245,22 @@ def _measure_height(vertices: torch.Tensor) -> torch.Tensor:
 
 def _measure_ring_circumference(
     vertices: torch.Tensor,
-    ring_indices: List[int],
+    ring: Ring,
 ) -> torch.Tensor:
     """
     Differentiable circumference via the "virtual tape measure" method.
 
-    Given an ordered ring of vertex indices, compute the perimeter:
-        C = Σᵢ ‖v[ring[i+1]] − v[ring[i]]‖₂
+    Given an ordered ring of points on mesh edges, compute the perimeter:
+        C = Σᵢ ‖p[i+1] − p[i]‖₂
 
     The ring wraps around (last vertex connects back to first).
     All operations (indexing, subtraction, norm, sum) are autograd-safe.
 
     Returns circumference in metres.
     """
-    idx = torch.tensor(ring_indices, dtype=torch.long, device=vertices.device)
-    ring_verts = vertices[idx]                          # (N, 3)
+    a, b = (torch.as_tensor(x, dtype=torch.long, device=vertices.device) for x in ring[:2])
+    t = torch.as_tensor(ring[2], dtype=vertices.dtype, device=vertices.device)[:, None]
+    ring_verts = vertices[a] + (vertices[b] - vertices[a]) * t  # (N, 3)
     ring_verts_next = torch.roll(ring_verts, -1, dims=0)  # shifted by one
     diffs = ring_verts_next - ring_verts                # (N, 3)
     dists = torch.norm(diffs, dim=1)                    # (N,)
@@ -305,7 +293,7 @@ def _shape_only_vertices(model, betas: torch.Tensor) -> torch.Tensor:
 
 def solve_betas(
     model,
-    rings: Dict[str, List[int]],
+    rings: Dict[str, Ring],
     target_height_cm: float,
     target_weight_kg: float,
     target_chest_cm: float,
@@ -319,7 +307,7 @@ def solve_betas(
     ══════════════════════════════════════════════════════════
 
     Key fixes over v3:
-      • Convex-hull rings eliminate the 297cm criss-cross bug
+      • Level rings read the same as a flat tape measure
       • Direct β₀ anchor for mass (no more fragile BMI-from-circumference)
       • Asymmetric clamping: β₀,β₁ ∈ [-5,5], rest ∈ [-4,4]
       • Height fully decoupled — guaranteed via global scaling
@@ -338,11 +326,19 @@ def solve_betas(
     shape_dirs = model.shapedirs.detach().cpu().numpy()[:, :, :NUM_BETAS].astype(np.float64)
     y_mean, y_dirs = template[:, 1], shape_dirs[:, 1, :]
 
-    ring_ids = [np.asarray(rings[name]) for name in ("chest", "waist", "hip")]
-    ring_starts = np.cumsum([0] + [len(ids) for ids in ring_ids[:-1]])
-    start = np.concatenate(ring_ids)
-    end = np.concatenate([np.roll(ids, -1) for ids in ring_ids])
-    edge_mean, edge_dirs = template[end] - template[start], shape_dirs[end] - shape_dirs[start]
+    # Every ring point is a fixed blend of two vertices, so it is linear in β too
+    ring_edges = [rings[name] for name in ("chest", "waist", "hip")]
+    ring_starts = np.cumsum([0] + [len(ring[0]) for ring in ring_edges[:-1]])
+
+    def ring_steps(values: np.ndarray) -> np.ndarray:
+        """Difference between each ring point and the next one."""
+        steps = []
+        for a, b, t in ring_edges:
+            points = values[a] + (values[b] - values[a]) * t.reshape((-1,) + (1,) * (values.ndim - 1))
+            steps.append(np.roll(points, -1, axis=0) - points)
+        return np.concatenate(steps)
+
+    edge_mean, edge_dirs = ring_steps(template), ring_steps(shape_dirs)
 
     targets = np.array([target_chest_cm, target_waist_cm, target_hips_cm], dtype=np.float64)
     ring_weights = np.array([2.0, 5.0, 2.0])  # waist defines torso bulk
@@ -470,7 +466,7 @@ def _load_smpl_model(gender: str):
     model.eval()
     _smpl_models[gender] = model
 
-    # Pre-compute vertex rings on the mean shape
+    # Pre-compute measurement rings on the mean shape
     logger.info("Pre-computing measurement rings for gender='%s' …", gender)
     rings = _precompute_rings(model)
     _ring_cache[gender] = rings
