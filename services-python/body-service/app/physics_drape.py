@@ -28,13 +28,14 @@ from typing import Optional
 import numpy as np
 
 from . import garment as G
+from .config import TEE_LIBRARY
 
 logger = logging.getLogger(__name__)
 
 # physics_drape.py lives in app/, while models/ sits at the service root (a
 # sibling of app/) — hence the extra os.path.dirname versus the source repo's
 # flat backend/ layout (mirrors garment.py's GARMENT_DIR adjustment).
-_ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "garments", "tshirt_physics")
+_ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "garments", TEE_LIBRARY)
 
 # Grid axes — MUST match tools/drape_bake/phase4_grid.py exactly. They apply to
 # a library that does not carry its own axes (see PhysicsDraper).
@@ -175,8 +176,9 @@ class PhysicsDraper:
         belly_frac = self.belly_coord(chest_cm, waist_cm)
         draped = kin + self._interp_delta(size_idx, build_frac, height_frac, belly_frac)
 
-        # 3) light cleanup for any interpolation-induced skin poke
-        draped, n_push = G.resolve_interpenetration(draped, body_verts, body_faces, margin=0.004,
+        # 3) light cleanup for any interpolation-induced skin poke. 6 mm at the points
+        # keeps the flat faces between them off the skin too
+        draped, n_push = G.resolve_interpenetration(draped, body_verts, body_faces, margin=0.006,
                                                     iters=2, body_mesh=body_mesh)
         logger.info("Physics drape: size=%.0fcm build_frac=%.2f height_frac=%.2f belly_frac=%.2f, "
                     "%d verts pushed", self.size_axis[size_idx], build_frac, height_frac,

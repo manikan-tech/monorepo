@@ -262,14 +262,20 @@ The delta library and clean template are loaded once into a process-wide
 `MANIKAN_PHYSICS_DRAPE` env var; any failure (or a female request) falls back to
 the Pipeline 1 kinematic fit, so avatar generation is never blocked.
 
+**Which library.** `MANIKAN_TEE_LIBRARY` names the folder under `models/garments/`.
+The default, `tshirt_clo`, holds 225 CLO3D simulations: five sizes with a flat
+chest of 52 to 68 cm on 45 bodies, with a belly axis. `tshirt_physics` is the
+Blender library that sections 1 to 6 describe (44 to 68 cm, no belly axis). Every
+tee uses the chosen library whatever its own cut, and a size whose flat chest is
+outside the library gets the nearest one.
+
 **Belly axis (optional).** Chest and height alone cannot tell a flat stomach from
 a big one, so a library may add belly bodies. `delta` is then
 `(size, build, height, belly, V, 3)` and `delta_library.npz` also holds
 `belly_extra_cm` (for example 0, 8, 16) and `build_waist_cm` (the normal waist of
 each build). Belly position is the body's waist minus the normal waist for its
 chest, clamped to the axis. `size_chest_cm`, `build_chest_cm` and `height_cm` may
-be stored too when the grid differs from 5x5x5. The library in the repo has none
-of these and gives the same output as before. Build the deltas with
+be stored too when the grid differs from 5x5x5. Build the deltas with
 `PhysicsDraper.kinematic_fit()` on the body as this path poses it, before the
 height scaling that `build_dressed_glb` applies.
 

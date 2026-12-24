@@ -60,6 +60,7 @@ from .config import (
     OPT_SHAPE_PRIOR,
     PORT,
     USE_GARMENT_V2,
+    TEE_LIBRARY,
     USE_PHYSICS_DRAPE,
 )
 
@@ -421,9 +422,9 @@ def _required_asset_paths() -> List[Path]:
     if USE_GARMENT_V2 and USE_PHYSICS_DRAPE:
         required.extend(
             [
-                MODEL_DIR / "garments" / "tshirt_physics" / "template.npz",
-                MODEL_DIR / "garments" / "tshirt_physics" / "ref_body.npz",
-                MODEL_DIR / "garments" / "tshirt_physics" / "delta_library.npz",
+                MODEL_DIR / "garments" / TEE_LIBRARY / "template.npz",
+                MODEL_DIR / "garments" / TEE_LIBRARY / "ref_body.npz",
+                MODEL_DIR / "garments" / TEE_LIBRARY / "delta_library.npz",
             ]
         )
     return required
