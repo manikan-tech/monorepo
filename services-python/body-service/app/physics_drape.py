@@ -21,6 +21,7 @@ drape signal captured), self-intersection ~0.
 """
 import math
 import os
+import re
 import time
 import logging
 from typing import Optional
@@ -28,14 +29,17 @@ from typing import Optional
 import numpy as np
 
 from . import garment as G
-from .config import TEE_LIBRARY
+from .config import DEFAULT_TEE_CUT
 
 logger = logging.getLogger(__name__)
 
 # physics_drape.py lives in app/, while models/ sits at the service root (a
 # sibling of app/) — hence the extra os.path.dirname versus the source repo's
 # flat backend/ layout (mirrors garment.py's GARMENT_DIR adjustment).
-_ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "garments", TEE_LIBRARY)
+_ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "garments", "tshirt_physics")
+# Cuts baked for single products, one folder each, with the same three files.
+_CUTS_DIR = os.path.join(os.path.dirname(_ASSET_DIR), "tee_cuts")
+_CUT_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 # Grid axes — MUST match tools/drape_bake/phase4_grid.py exactly. They apply to
 # a library that does not carry its own axes (see PhysicsDraper).
@@ -107,7 +111,8 @@ class PhysicsDraper:
         self.uv = G._compute_planar_uv(self.template_verts)
         # Bind the template to the relaxed reference body ONCE (same binding the
         # grid used); deform re-projects it onto each runtime body in-order.
-        self.binding = G.bind_garment(self.template_verts, self.ref_verts, self.ref_faces, "physics")
+        self.binding = G.bind_garment(self.template_verts, self.ref_verts, self.ref_faces,
+                                      "physics:" + os.path.abspath(asset_dir))
         logger.info("PhysicsDraper ready: template=%d verts, delta lib %s",
                     len(self.template_verts), tuple(self.delta.shape))
 
@@ -186,14 +191,43 @@ class PhysicsDraper:
         return draped, self.template_faces, self.uv
 
 
-_DRAPER = None
+def tee_cuts() -> dict:
+    """Installed cuts: {id: flat chest of each size, in cm}."""
+    cuts = {}
+    for cut in sorted(os.listdir(_CUTS_DIR)) if os.path.isdir(_CUTS_DIR) else []:
+        path = os.path.join(_CUTS_DIR, cut, "delta_library.npz")
+        if _CUT_ID.fullmatch(cut) and os.path.isfile(path):
+            with np.load(path) as lib:
+                cuts[cut] = [float(x) for x in lib["size_chest_cm"]] \
+                    if "size_chest_cm" in lib.files else list(SIZE_CHEST_CM)
+    return cuts
 
-def get_draper() -> PhysicsDraper:
-    """Process-wide singleton (loads assets once)."""
-    global _DRAPER
-    if _DRAPER is None:
-        _DRAPER = PhysicsDraper()
-    return _DRAPER
+
+_DRAPERS = {}   # folder -> PhysicsDraper
+
+
+def _draper_in(folder: str) -> PhysicsDraper:
+    if folder not in _DRAPERS:
+        _DRAPERS[folder] = PhysicsDraper(folder)
+    return _DRAPERS[folder]
+
+
+def get_draper(cut: Optional[str] = None) -> PhysicsDraper:
+    """The draper for a product's cut, loaded once per process. No cut means the
+    default. So does a cut that is missing or broken, with an error in the log:
+    the shopper still sees a shirt."""
+    for wanted in (cut, DEFAULT_TEE_CUT):
+        if not wanted:
+            continue
+        folder = os.path.join(_CUTS_DIR, wanted)
+        if not _CUT_ID.fullmatch(wanted) or not os.path.isdir(folder):
+            logger.error("Tee cut %r is not installed; using the default", wanted)
+            continue
+        try:
+            return _draper_in(folder)
+        except Exception:
+            logger.exception("Tee cut %r does not load; using the default", wanted)
+    return _draper_in(_ASSET_DIR)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

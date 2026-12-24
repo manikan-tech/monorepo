@@ -60,7 +60,6 @@ from .config import (
     OPT_SHAPE_PRIOR,
     PORT,
     USE_GARMENT_V2,
-    TEE_LIBRARY,
     USE_PHYSICS_DRAPE,
 )
 
@@ -422,9 +421,9 @@ def _required_asset_paths() -> List[Path]:
     if USE_GARMENT_V2 and USE_PHYSICS_DRAPE:
         required.extend(
             [
-                MODEL_DIR / "garments" / TEE_LIBRARY / "template.npz",
-                MODEL_DIR / "garments" / TEE_LIBRARY / "ref_body.npz",
-                MODEL_DIR / "garments" / TEE_LIBRARY / "delta_library.npz",
+                MODEL_DIR / "garments" / "tshirt_physics" / "template.npz",
+                MODEL_DIR / "garments" / "tshirt_physics" / "ref_body.npz",
+                MODEL_DIR / "garments" / "tshirt_physics" / "delta_library.npz",
             ]
         )
     return required
@@ -640,6 +639,13 @@ async def ready():
     return payload
 
 
+@app.get("/garment-cuts", dependencies=[Depends(verify_internal_key)])
+async def garment_cuts():
+    """The cuts a product can be given, with the flat chest (cm) of each size."""
+    return {"tshirt": [{"id": cut, "size_chest_cm": sizes}
+                       for cut, sizes in physics_drape.tee_cuts().items()]}
+
+
 @app.post(
     "/generate-avatar",
     summary="Generate a 3D avatar from body measurements",
@@ -720,6 +726,10 @@ class GarmentLayerPayload(BaseModel):
     color_hex: str = Field(..., description="Hex colour for this garment")
     garment_chest_cm: Optional[float] = Field(None, description="tshirt sizing")
     garment_waist_cm: Optional[float] = Field(None, description="pants sizing")
+    garment_cut: Optional[str] = Field(
+        None, max_length=60, description="tshirt only: id of the cut baked for this "
+                                         "product (GET /garment-cuts). Omit it for "
+                                         "the default shirt.")
     product_id: Optional[str] = Field(None)
     product_image_url: Optional[str] = Field(None)
 
@@ -747,6 +757,10 @@ class DressedAvatarPayload(BaseModel):
     garment_length_cm: Optional[float] = Field(None)
     garment_sleeve_cm: Optional[float] = Field(None)
     garment_shoulder_cm: Optional[float] = Field(None)
+    garment_cut: Optional[str] = Field(
+        None, max_length=60, description="tshirt only: id of the cut baked for this "
+                                         "product (GET /garment-cuts). Omit it for "
+                                         "the default shirt.")
     # Pants-category measurements (flat/half measurements, matching the store's
     # ProductVariant columns). garment_waist_cm drives sizing; the rest are
     # accepted for API completeness and not yet consumed.
@@ -1059,6 +1073,7 @@ def _dressed_glb_physics(
     garment_chest_cm: Optional[float],
     color_hex: str,
     texture_image,
+    garment_cut: Optional[str] = None,
 ) -> bytes:
     """
     Pipeline 2 runtime path: pose the body in the RELAXED pose (whole avatar
@@ -1067,7 +1082,7 @@ def _dressed_glb_physics(
     slab), and assemble the 2-node GLB. No simulation happens here — the drape
     is a cheap kinematic fit + a precomputed delta (see physics_drape.py).
     """
-    draper = physics_drape.get_draper()
+    draper = physics_drape.get_draper(garment_cut)
 
     # relaxed-pose body: lower both shoulders (SMPL body_pose joints 16/17)
     body_pose = torch.zeros(1, 69, dtype=torch.float32, device=DEVICE)
@@ -1171,7 +1186,8 @@ def _dressed_glb_physics_pants(
 
 def _fit_one_layer(model, sex, category, body_verts, body_faces, lbs_weights,
                    chest_cm, waist_cm, height_cm,
-                   garment_chest_cm, garment_waist_cm, body_mesh):
+                   garment_chest_cm, garment_waist_cm, body_mesh,
+                   garment_cut=None):
     """Fit ONE garment onto an already-posed body, physics if available for
     that (category, gender) and Tier-1 otherwise.
 
@@ -1209,7 +1225,7 @@ def _fit_one_layer(model, sex, category, body_verts, body_faces, lbs_weights,
     # ── tshirt ──
     if USE_PHYSICS_DRAPE and sex == "male":
         try:
-            d = physics_drape.get_draper()
+            d = physics_drape.get_draper(garment_cut)
             v, f, uv = d.drape(body_verts, body_faces, lbs_weights,
                                chest_cm=chest_cm, height_cm=height_cm,
                                garment_chest_cm=garment_chest_cm if garment_chest_cm
@@ -1286,6 +1302,7 @@ def generate_layered_avatar_mesh(
             model, sex, spec["category"], body_verts, body_faces, lbs_weights,
             chest_cm, waist_cm, height_cm,
             spec.get("garment_chest_cm"), spec.get("garment_waist_cm"), body_mesh,
+            garment_cut=spec.get("garment_cut"),
         )
         fitted[role] = {"verts": v, "faces": f, "uv": uv, "spec": spec}
 
@@ -1337,6 +1354,7 @@ def generate_dressed_avatar_mesh_v2(
     garment_hip_cm: Optional[float] = None,
     garment_inseam_cm: Optional[float] = None,
     garment_rise_cm: Optional[float] = None,
+    garment_cut: Optional[str] = None,
 ) -> bytes:
     """
     Fit a real, independently-authored garment mesh (MGN t-shirt template) onto
@@ -1413,7 +1431,7 @@ def generate_dressed_avatar_mesh_v2(
         try:
             return _dressed_glb_physics(
                 model, betas, height_cm, chest_cm, waist_cm,
-                garment_chest_cm, tshirt_color_hex, texture_image,
+                garment_chest_cm, tshirt_color_hex, texture_image, garment_cut,
             )
         except Exception:
             logger.exception("Physics drape failed; falling back to kinematic dress()")
@@ -1486,6 +1504,7 @@ async def generate_dressed_avatar(payload: DressedAvatarPayload):
                 "color_hex": payload.tshirt_color_hex,
                 "garment_chest_cm": payload.garment_chest_cm,
                 "garment_waist_cm": payload.garment_waist_cm,
+                "garment_cut": payload.garment_cut,
                 "product_image_url": payload.product_image_url,
             },
             second.category: {
@@ -1493,6 +1512,7 @@ async def generate_dressed_avatar(payload: DressedAvatarPayload):
                 "color_hex": second.color_hex,
                 "garment_chest_cm": second.garment_chest_cm,
                 "garment_waist_cm": second.garment_waist_cm,
+                "garment_cut": second.garment_cut,
                 "product_image_url": second.product_image_url,
             },
         }
@@ -1558,6 +1578,7 @@ async def generate_dressed_avatar(payload: DressedAvatarPayload):
                     "garment_hip_cm": payload.garment_hip_cm,
                     "garment_inseam_cm": payload.garment_inseam_cm,
                     "garment_rise_cm": payload.garment_rise_cm,
+                    "garment_cut": payload.garment_cut,
                 } if USE_GARMENT_V2 else {}),
             ),
         )

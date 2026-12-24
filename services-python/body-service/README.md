@@ -91,7 +91,7 @@ All settings live in [`app/config.py`](app/config.py) and are env-overridable:
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins (set explicitly in prod) |
 | `BODY_SERVICE_KEY` | *(unset)* | Shared secret the Store's proxy must send as `X-Manikan-Internal-Key`. **Required in every non-local deployment** — this service has no other auth of its own, so an unset key means every `/generate-*` request is rejected (fails closed), not open. |
 | `BODY_SERVICE_KEY_PREVIOUS` | *(unset)* | Optional second accepted value, for zero-downtime key rotation. |
-| `MANIKAN_TEE_LIBRARY` | `tshirt_clo` | Baked tee drapes to use: `tshirt_clo` (CLO3D, five sizes) or `tshirt_physics` (earlier Blender bakes) |
+| `MANIKAN_DEFAULT_TEE_CUT` | *(empty)* | Baked cut from `models/garments/tee_cuts/` for tees whose product has none of its own. Empty = the general `tshirt_physics` library |
 | `OPT_ITERATIONS` | `600` | Most Adam steps per body fit; it stops earlier once the body matches (usually about 130) |
 | `OPT_LR` | `0.05` | Optimiser learning rate |
 
