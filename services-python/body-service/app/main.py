@@ -1064,6 +1064,14 @@ def _load_product_texture(image_url: Optional[str], fabric_hex: Optional[str]):
     return result
 
 
+def _garment_texture(category: str, image_url: Optional[str], color_hex: Optional[str]):
+    """The product photo as a texture, except on tees. A flat-lay photo of a tee
+    prints its own folds, sleeves and collar onto folds the drape already has."""
+    if category == "tshirt":
+        return None
+    return _load_product_texture(image_url, color_hex)
+
+
 def _dressed_glb_physics(
     model,
     betas: torch.Tensor,
@@ -1321,7 +1329,7 @@ def generate_layered_avatar_mesh(
     for role in ("lower", "upper"):      # lower first so the tee draws over it
         item = fitted[role]
         spec = item["spec"]
-        tex = _load_product_texture(spec.get("product_image_url"), spec["color_hex"])
+        tex = _garment_texture(spec["category"], spec.get("product_image_url"), spec["color_hex"])
         layers.append({
             "name": spec["category"],
             "verts": item["verts"], "faces": item["faces"],
@@ -1369,7 +1377,7 @@ def generate_dressed_avatar_mesh_v2(
     tshirt_color_hex, shading preserved); otherwise it falls back to a flat
     tshirt_color_hex fill.
     """
-    texture_image = _load_product_texture(product_image_url, tshirt_color_hex)
+    texture_image = _garment_texture(category, product_image_url, tshirt_color_hex)
     # Step 1: solve the body shape (same optimiser as the plain avatar)
     model, rings = _load_smpl_model(sex)
     betas = solve_betas(

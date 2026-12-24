@@ -66,7 +66,7 @@ USE_PHYSICS_DRAPE: bool = os.environ.get("MANIKAN_PHYSICS_DRAPE", "1") != "0"
 
 # Baked cut (a folder in models/garments/tee_cuts/) for tees whose product has no
 # cut of its own. Empty = the general library in models/garments/tshirt_physics/.
-DEFAULT_TEE_CUT: str = os.environ.get("MANIKAN_DEFAULT_TEE_CUT", "")
+DEFAULT_TEE_CUT: str = os.environ.get("MANIKAN_DEFAULT_TEE_CUT", "relaxed-tee")
 
 # ─── Optimisation hyper-parameters (tuned for SMPL on CPU) ──────────────
 OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "600"))

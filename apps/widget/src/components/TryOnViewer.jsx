@@ -66,7 +66,7 @@ function DressedModel({ url }) {
           // that as a see-through gap to whatever's behind the canvas.
           child.material = new THREE.MeshStandardMaterial({
             map: textureMap,
-            roughness: 0.75,
+            roughness: 1,  // matt: a sheen greys dark cotton
             metalness: 0.0,
             envMapIntensity: 0.6,
             side: THREE.DoubleSide,
@@ -82,6 +82,8 @@ function DressedModel({ url }) {
           })
         } else {
           // Skin-coloured PBR material (body mesh) — never jiggled
+          // The GLB carries no normals; without them the skin shows its triangles.
+          child.geometry.computeVertexNormals()
           child.material = new THREE.MeshStandardMaterial({
             color: new THREE.Color('#c8a88e'),
             roughness: 0.55,
@@ -204,25 +206,25 @@ export default function TryOnViewer({ modelUrl, isLoading }) {
         // preset selects the supported PCFShadowMap implementation.
         shadows="percentage"
         camera={{ position: [0, 0.5, 2.5], fov: 45, near: 0.1, far: 100 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.2 }}
+        gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}
         style={{ background: 'transparent' }}
       >
-        {/* Lighting */}
-        <ambientLight intensity={0.5} color="#c7d2fe" />
+        {/* White light that adds up to about pi on a surface facing the viewer,
+            so with no tone mapping a garment shows the colour of its product. */}
+        <ambientLight intensity={1.0} />
         <directionalLight
-          position={[5, 8, 5]}
-          intensity={1.8}
-          color="#f8fafc"
+          position={[2.5, 5, 5]}
+          intensity={2.3}
           castShadow
           shadow-mapSize={[2048, 2048]}
+          shadow-normalBias={0.02}
           shadow-camera-far={50}
           shadow-camera-left={-5}
           shadow-camera-right={5}
           shadow-camera-top={5}
           shadow-camera-bottom={-5}
         />
-        <directionalLight position={[-3, 4, -3]} intensity={0.5} color="#818cf8" />
-        <pointLight position={[0, 3, -2]} intensity={0.3} color="#a78bfa" />
+        <directionalLight position={[-3, 4, -3]} intensity={0.6} />
 
         {/* Model */}
         <Suspense fallback={<LoadingFallback />}>

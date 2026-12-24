@@ -73,7 +73,7 @@ The short version: *run a real Blender cloth simulation offline, once, at every 
 4. Map to grid coordinates — size selects an exact slab; build and height become fractional indices.
 5. Bilinearly interpolate the delta within that slab and add it.
 6. A light interpenetration pass cleans any interpolation-induced skin poke.
-7. Assemble the 2-node GLB, textured with the product photo if one resolves.
+7. Assemble the 2-node GLB, in the product's plain colour.
 
 The path is currently **male-only**, gated by `USE_PHYSICS_DRAPE`, and any failure — or a female request — falls through to the Pipeline 1 kinematic fit, so avatar generation is never blocked.
 
@@ -243,7 +243,11 @@ These are set through `PUT /api/retailer/products/[id]/tryon-config`, a session-
 
 ### A product's own cut
 
-By default every men's tee is draped with the same general shirt. A client's custom cut can be simulated in CLO3D, installed in body-service under `models/garments/tee_cuts/<id>/`, and assigned to a product by an admin (retailer page, "3D cuts"). It is stored in `Product.garmentCut`. The product's flat chest per size must match the cut's sizes.
+Men's tees are draped with the `relaxed-tee` cut unless the product has its own (`MANIKAN_DEFAULT_TEE_CUT` in body-service). A client's custom cut can be simulated in CLO3D, installed in body-service under `models/garments/tee_cuts/<id>/`, and assigned to a product by an admin (retailer page, "3D cuts"). It is stored in `Product.garmentCut`. The product's flat chest per size must match the cut's sizes.
+
+### Colour
+
+A tee is shown in its plain `garmentColorHex`, so set it to the fabric colour in the product photo. The photo itself is not projected onto tees: it printed its own folds and collar over the real ones. Prints and logos are therefore not shown in 3D.
 
 ### What a shopper experiences
 
