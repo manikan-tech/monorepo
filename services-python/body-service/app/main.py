@@ -1085,6 +1085,7 @@ def _dressed_glb_physics(
     betas: torch.Tensor,
     height_cm: float,
     chest_cm: float,
+    waist_cm: float,
     garment_chest_cm: Optional[float],
     color_hex: str,
     texture_image,
@@ -1120,7 +1121,7 @@ def _dressed_glb_physics(
     draped, garment_faces, garment_uv = draper.drape(
         body_verts, faces, lbs_weights,
         chest_cm=chest_cm, height_cm=height_cm,
-        garment_chest_cm=gchest, body_chest_cm=chest_cm,
+        garment_chest_cm=gchest, body_chest_cm=chest_cm, waist_cm=waist_cm,
     )
 
     glb = garment.build_dressed_glb(
@@ -1243,7 +1244,7 @@ def _fit_one_layer(model, sex, category, body_verts, body_faces, lbs_weights,
                                chest_cm=chest_cm, height_cm=height_cm,
                                garment_chest_cm=garment_chest_cm if garment_chest_cm
                                else chest_cm / 2.0,
-                               body_chest_cm=chest_cm)
+                               body_chest_cm=chest_cm, waist_cm=waist_cm)
             return v, f, uv
         except Exception:
             logger.exception("Layered tee physics drape failed; using Tier-1")
@@ -1442,7 +1443,7 @@ def generate_dressed_avatar_mesh_v2(
     if USE_PHYSICS_DRAPE and sex == "male":
         try:
             return _dressed_glb_physics(
-                model, betas, height_cm, chest_cm,
+                model, betas, height_cm, chest_cm, waist_cm,
                 garment_chest_cm, tshirt_color_hex, texture_image,
             )
         except Exception:
