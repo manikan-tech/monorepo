@@ -82,6 +82,7 @@ export async function GET(
                   }
                 : {
                       chest_width_cm: v.garmentChestCm,
+                      body_chest_cm: v.chestCm, // the body this size is made for
                       body_length_cm: v.garmentLengthCm,
                       sleeve_length_cm: v.garmentSleeveCm,
                       shoulder_width_cm: v.garmentShoulderCm,
