@@ -1334,7 +1334,7 @@ def generate_layered_avatar_mesh(
             "name": spec["category"],
             "verts": item["verts"], "faces": item["faces"],
             "color_hex": spec["color_hex"],
-            "uv": item["uv"] if tex is not None else None,
+            "uv": item["uv"],
             "texture_image": tex,
         })
     glb = layering.build_layered_glb(body_verts, body_faces, layers, height_cm / 100.0)
