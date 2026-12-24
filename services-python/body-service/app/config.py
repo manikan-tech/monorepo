@@ -65,7 +65,7 @@ USE_GARMENT_V2: bool = os.environ.get("MANIKAN_DRESSED_ENGINE", "v2").lower() !=
 USE_PHYSICS_DRAPE: bool = os.environ.get("MANIKAN_PHYSICS_DRAPE", "1") != "0"
 
 # ─── Optimisation hyper-parameters (tuned for SMPL on CPU) ──────────────
-OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "80"))
+OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "600"))
 OPT_LR: float = float(os.environ.get("OPT_LR", "0.05"))
 OPT_EARLY_STOP_LOSS: float = 5.0  # stop when total loss < this
 OPT_SHAPE_PRIOR: float = 0.05  # L2 shape prior — keeps body "athletic" unless forced
