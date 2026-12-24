@@ -245,6 +245,10 @@ These are set through `PUT /api/retailer/products/[id]/tryon-config`, a session-
 
 Men's tees are draped with the `relaxed-tee` cut unless the product has its own (`MANIKAN_DEFAULT_TEE_CUT` in body-service). A client's custom cut can be simulated in CLO3D, installed in body-service under `models/garments/tee_cuts/<id>/`, and assigned to a product by an admin (retailer page, "3D cuts"). It is stored in `Product.garmentCut`. The product's flat chest per size must match the cut's sizes.
 
+### Recommended size
+
+Each size also says which body it is made for: `ProductVariant.chestCm`, the shopper's chest in cm round. The 3D widget and the size assistant both recommend the size whose `chestCm` is closest to the shopper's chest. The `relaxed-tee` sizes use the middle of the European men's letter sizes (S 90, M 98, L 106, XL 114, XXL 122), which leaves 14 cm of room. Without `chestCm` on every size, the widget compares the garment's own width with the body and picks the tightest size, which is wrong for a loose cut.
+
 ### Colour
 
 A tee is shown in its plain `garmentColorHex`, so set it to the fabric colour in the product photo. The photo itself is not projected onto tees: it printed its own folds and collar over the real ones. Prints and logos are therefore not shown in 3D.

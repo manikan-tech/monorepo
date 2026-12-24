@@ -126,7 +126,7 @@ Four bodies were driven through this flow end-to-end this session, each in its o
 | Slim female | Female | 165cm / 52kg | 82 / 64 / 88cm | **S** | **S** |
 | Plus-size female | Female | 168cm / 98kg | 114 / 100 / 120cm | **XL** | **L** |
 
-Each persona tried the tee alone, the pants alone, and — using the widget's own "also wearing" layering, not a staged composite — both together. The size recommendation engine (`recommendedSize`, `ManikanWidget.jsx:47-67`) drives off chest for tops and waist for pants, and visibly adapts: the same navy tee recommends M for the average-male body and XXL for the plus-size one, on the same size chart.
+Each persona tried the tee alone, the pants alone, and — using the widget's own "also wearing" layering, not a staged composite — both together. The size recommendation engine (`recommendSize.js`) drives off chest for tops and waist for pants, and visibly adapts: the same navy tee recommends M for the average-male body and XXL for the plus-size one, on the same size chart.
 
 **Male, tee alone (M recommended) vs. plus-size male, tee alone (XXL recommended) — same product, same chart, two real bodies:**
 

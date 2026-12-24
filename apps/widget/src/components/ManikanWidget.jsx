@@ -4,6 +4,7 @@ import TryOnViewer from './TryOnViewer'
 import InteractiveGuide from './InteractiveGuide'
 import OutfitLayerCard from './OutfitLayerCard'
 import { generateDressedAvatar, processWidgetFit } from '../lib/api'
+import { recommendSize } from '../lib/recommendSize'
 import { getLayerableGarment, wearGarment, removeGarment } from '../lib/outfit'
 import { fetchProduct, fetchColorSiblings } from '../lib/products'
 
@@ -53,32 +54,10 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
   const [waist, setWaist] = useState(savedProfile?.waist_cm || 82)
   const [hips, setHips] = useState(savedProfile?.hips_cm || 96)
 
-  // Recommend the best size from the measurement that actually drives fit for
-  // this category: chest for tops, WAIST for pants (the bake grid is
-  // waist-keyed). Reading chest_width_cm on a pants variant yields undefined,
-  // so `undefined * 2 - chest` is NaN, every comparison is false, and the
-  // default 'M' was being returned for every body regardless of size.
-  const SIZE_DRIVER = {
-    pants: { key: 'waist_width_cm', body: 'waist' },
-    default: { key: 'chest_width_cm', body: 'chest' },
-  }
-  const localRecommendedSize = useMemo(() => {
-    const driver = SIZE_DRIVER[product.category] || SIZE_DRIVER.default
-    const userCirc = driver.body === 'waist' ? waist : chest
-    let best = null
-    let bestDiff = Infinity
-    for (const [sz, specs] of Object.entries(product.sizes)) {
-      const flat = specs?.[driver.key]
-      if (typeof flat !== 'number') continue // measurement missing for this size
-      const diff = Math.abs(flat * 2 - userCirc)
-      if (diff < bestDiff) {
-        bestDiff = diff
-        best = sz
-      }
-    }
-    return best ?? Object.keys(product.sizes)[0] ?? 'M'
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chest, waist, product.sizes, product.category])
+  const localRecommendedSize = useMemo(
+    () => recommendSize({ category: product.category, sizes: product.sizes, chest, waist }),
+    [chest, waist, product.sizes, product.category],
+  )
 
   const [fitResult, setFitResult] = useState(null)
   const recommendedSize = fitResult?.recommendation?.recommendedSize || localRecommendedSize

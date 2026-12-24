@@ -26,6 +26,7 @@ interface DemoTshirtSize {
     length: number;   // garment body length (cm)
     sleeve: number;   // garment sleeve length (cm)
     shoulder: number; // garment shoulder width (cm)
+    bodyChest: number; // the shopper's chest this size is made for (cm round)
 }
 
 interface DemoTshirt {
@@ -43,13 +44,15 @@ interface DemoTshirt {
 // All six are the same shirt, the CLO3D cut "relaxed-tee" baked into body-service,
 // in different colours. These are its pattern measurements: the size a shopper
 // picks is matched to a baked size by its chest width, so keep them equal.
+// bodyChest is the middle of the European men's letter sizes (EN 13402-3: S 86-94,
+// M 94-102, L 102-110, XL 110-118) and leaves 14 cm of ease, a relaxed fit.
 const RELAXED_TEE = "relaxed-tee";
 const RELAXED_TEE_SIZES: Record<string, DemoTshirtSize> = {
-    S:   { chest: 52, length: 74, sleeve: 19, shoulder: 45.5 },
-    M:   { chest: 56, length: 76, sleeve: 20, shoulder: 47.5 },
-    L:   { chest: 60, length: 78, sleeve: 21, shoulder: 50 },
-    XL:  { chest: 64, length: 80, sleeve: 22, shoulder: 52.5 },
-    XXL: { chest: 68, length: 82, sleeve: 23, shoulder: 55 },
+    S:   { chest: 52, length: 74, sleeve: 19, shoulder: 45.5, bodyChest: 90 },
+    M:   { chest: 56, length: 76, sleeve: 20, shoulder: 47.5, bodyChest: 98 },
+    L:   { chest: 60, length: 78, sleeve: 21, shoulder: 50, bodyChest: 106 },
+    XL:  { chest: 64, length: 80, sleeve: 22, shoulder: 52.5, bodyChest: 114 },
+    XXL: { chest: 68, length: 82, sleeve: 23, shoulder: 55, bodyChest: 122 },
 };
 
 // colorHex is the fabric colour measured on the flat upper chest of each photo.
@@ -169,6 +172,7 @@ export async function seedDemoTshirts(
                 sku: `${t.id.toUpperCase()}-${label}`,
                 sizeLabel: label,
                 stock: 50,
+                chestCm: s.bodyChest,
                 garmentChestCm: s.chest,
                 garmentLengthCm: s.length,
                 garmentSleeveCm: s.sleeve,
