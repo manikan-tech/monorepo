@@ -64,6 +64,10 @@ USE_GARMENT_V2: bool = os.environ.get("MANIKAN_DRESSED_ENGINE", "v2").lower() !=
 # avatar generation never breaks. Toggle with MANIKAN_PHYSICS_DRAPE=0.
 USE_PHYSICS_DRAPE: bool = os.environ.get("MANIKAN_PHYSICS_DRAPE", "1") != "0"
 
+# Folder under models/garments/ with the tee's baked drapes. "tshirt_clo" is the
+# five-size CLO3D set, "tshirt_physics" the earlier Blender one.
+TEE_LIBRARY: str = os.environ.get("MANIKAN_TEE_LIBRARY", "tshirt_clo")
+
 # ─── Optimisation hyper-parameters (tuned for SMPL on CPU) ──────────────
 OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "600"))
 OPT_LR: float = float(os.environ.get("OPT_LR", "0.05"))

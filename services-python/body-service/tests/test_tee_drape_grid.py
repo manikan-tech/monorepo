@@ -98,3 +98,14 @@ def test_waist_changes_the_drape(belly, monkeypatch):
 def test_library_that_does_not_fit_its_axes_is_refused(tmp_path, grid, axes):
     with pytest.raises(ValueError):
         make(tmp_path, random_delta(*grid), **axes)
+
+
+@pytest.mark.parametrize("name, sizes", [("tshirt_clo", [52, 56, 60, 64, 68]), ("tshirt_physics", P.SIZE_CHEST_CM)])
+def test_libraries_in_the_repo_load(name, sizes):
+    garments = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "garments")
+    P.G._binding_cache.pop("physics", None)
+    draper = P.PhysicsDraper(os.path.join(garments, name))
+    P.G._binding_cache.pop("physics", None)
+    assert draper.size_axis == sizes
+    assert np.isfinite(draper.delta).all()
+    assert (draper.belly_axis is not None) == (name == "tshirt_clo")

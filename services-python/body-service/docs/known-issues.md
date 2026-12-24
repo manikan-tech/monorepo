@@ -7,6 +7,18 @@ confirmed, what isn't, and what has to be true before work starts.
 
 ---
 
+## Pants and Blender tee drapes: keyed to bodies made with the old tape
+
+`solve_betas` once measured along whole vertices, which read about 5 cm too much
+at a man's waist, 3 cm at the chest and 1.5 cm at the hips, so bodies came out
+that much too slim. It now measures on a flat level. The libraries baked before
+that (`pants_physics_male`, `pants_physics_female`, `tshirt_physics`) still use
+the old bodies' numbers on their axes. The male pants waist axis is off by about
+5 cm, half a grid step. Re-key or re-bake it before turning on
+`MANIKAN_PANTS_DRAPE=physics` (off by default). `tshirt_clo` is not affected.
+
+---
+
 ## Tee: push-out terracing at the armpit (Pipeline 2, live in production)
 
 **Status: confirmed, not started. No shipped code changed.**
