@@ -252,6 +252,8 @@ At request time there is **no simulation**. The flow, implemented in
 4. Map the body to grid coordinates: the chosen **size selects an exact slab**;
    build and height become fractional indices.
 5. **Bilinearly interpolate** the delta within that slab and add it.
+   A library baked with a **belly axis** is interpolated over the waist too
+   (below).
 6. A light interpenetration pass cleans any interpolation-induced skin poke.
 7. Assemble the 2-node (body + garment) GLB, textured with the product photo.
 
@@ -259,6 +261,24 @@ The delta library and clean template are loaded once into a process-wide
 `PhysicsDraper` singleton. The path is **male-only for now** and **gated** by the
 `MANIKAN_PHYSICS_DRAPE` env var; any failure (or a female request) falls back to
 the Pipeline 1 kinematic fit, so avatar generation is never blocked.
+
+**Which library.** A request may name a `garment_cut`: a folder under
+`models/garments/tee_cuts/` baked for one product. The store sends it when the
+product has one. Every other tee uses `tshirt_physics`, the general library that
+sections 1 to 6 describe, unless `MANIKAN_DEFAULT_TEE_CUT` names a cut. A cut that
+is not installed is logged and replaced by the default. The size is the one whose
+flat chest is nearest to the product's, so a product must carry its cut's real
+measurements.
+
+**Belly axis (optional).** Chest and height alone cannot tell a flat stomach from
+a big one, so a library may add belly bodies. `delta` is then
+`(size, build, height, belly, V, 3)` and `delta_library.npz` also holds
+`belly_extra_cm` (for example 0, 8, 16) and `build_waist_cm` (the normal waist of
+each build). Belly position is the body's waist minus the normal waist for its
+chest, clamped to the axis. `size_chest_cm`, `build_chest_cm` and `height_cm` may
+be stored too when the grid differs from 5x5x5. Build the deltas with
+`PhysicsDraper.kinematic_fit()` on the body as this path poses it, before the
+height scaling that `build_dressed_glb` applies.
 
 Correctness was verified end-to-end: at an exact grid point the runtime
 `drape()` reproduces the actual baked mesh to **0.00 mm** (interpolation is exact

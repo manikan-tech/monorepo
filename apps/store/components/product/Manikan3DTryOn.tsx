@@ -102,6 +102,7 @@ function toWidgetProduct(p: StoreProduct): WidgetProduct {
         }
       : {
           chest_width_cm: v.garmentChestCm ?? null,
+          body_chest_cm: v.chestCm ?? null, // the body this size is made for
           body_length_cm: v.garmentLengthCm ?? null,
           sleeve_length_cm: v.garmentSleeveCm ?? null,
           shoulder_width_cm: v.garmentShoulderCm ?? null,

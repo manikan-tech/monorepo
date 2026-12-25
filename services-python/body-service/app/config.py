@@ -64,13 +64,15 @@ USE_GARMENT_V2: bool = os.environ.get("MANIKAN_DRESSED_ENGINE", "v2").lower() !=
 # avatar generation never breaks. Toggle with MANIKAN_PHYSICS_DRAPE=0.
 USE_PHYSICS_DRAPE: bool = os.environ.get("MANIKAN_PHYSICS_DRAPE", "1") != "0"
 
+# Baked cut (a folder in models/garments/tee_cuts/) for tees whose product has no
+# cut of its own. Empty = the general library in models/garments/tshirt_physics/.
+DEFAULT_TEE_CUT: str = os.environ.get("MANIKAN_DEFAULT_TEE_CUT", "relaxed-tee")
+
 # ─── Optimisation hyper-parameters (tuned for SMPL on CPU) ──────────────
-OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "80"))
+OPT_ITERATIONS: int = int(os.environ.get("OPT_ITERATIONS", "600"))
 OPT_LR: float = float(os.environ.get("OPT_LR", "0.05"))
 OPT_EARLY_STOP_LOSS: float = 5.0  # stop when total loss < this
 OPT_SHAPE_PRIOR: float = 0.05  # L2 shape prior — keeps body "athletic" unless forced
 OPT_BETA_CLAMP: float = 4.0  # general clamp for β₂…β₉
 OPT_BETA_CLAMP_01: float = 5.0  # looser clamp for β₀, β₁ (mass & height PCA)
 OPT_BETA_INIT: float = 0.1  # small positive init — nudge optimizer off saddle point
-RING_Y_BAND: float = 0.012  # ±1.2 cm Y-band (tighter = fewer vertices = cleaner ring)
-RING_X_MAX: float = 0.25  # exclude arm/leg vertices beyond this |X|

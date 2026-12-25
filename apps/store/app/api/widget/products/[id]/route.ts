@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../../lib/prisma";
 import { authorizeWidgetRequest } from "../../../../lib/widget-auth";
 import { isProductTryOnEnabled } from "../../../../lib/tryon-status";
+import { sortBySize } from "../../../../lib/size-order";
 
 // ─── GET /api/widget/products/[id] ───
 // Public, CORS-enabled product endpoint for the embeddable widget. Gated by the
@@ -16,9 +17,6 @@ const CORS_HEADERS: Record<string, string> = {
     "Access-Control-Allow-Methods": "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Manikan-Key",
 };
-
-// Render size pills in a sensible order rather than DB/insertion order.
-const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
 
 export async function OPTIONS() {
     return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
@@ -65,9 +63,7 @@ export async function GET(
     const isTryOnEnabled = isProductTryOnEnabled(product);
 
     // Map DB shape → the shape the widget components already consume.
-    const sortedVariants = [...product.variants].sort(
-        (a, b) => SIZE_ORDER.indexOf(a.sizeLabel) - SIZE_ORDER.indexOf(b.sizeLabel)
-    );
+    const sortedVariants = sortBySize(product.variants);
     // Size payload is category-shaped: the widget needs the measurements that
     // actually drive that category's fit, not a tee-shaped object with nulls.
     const sizes: Record<string, Record<string, number | null>> = {};
@@ -82,6 +78,7 @@ export async function GET(
                   }
                 : {
                       chest_width_cm: v.garmentChestCm,
+                      body_chest_cm: v.chestCm, // the body this size is made for
                       body_length_cm: v.garmentLengthCm,
                       sleeve_length_cm: v.garmentSleeveCm,
                       shoulder_width_cm: v.garmentShoulderCm,

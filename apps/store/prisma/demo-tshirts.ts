@@ -26,6 +26,7 @@ interface DemoTshirtSize {
     length: number;   // garment body length (cm)
     sleeve: number;   // garment sleeve length (cm)
     shoulder: number; // garment shoulder width (cm)
+    bodyChest: number; // the shopper's chest this size is made for (cm round)
 }
 
 interface DemoTshirt {
@@ -40,6 +41,22 @@ interface DemoTshirt {
     sizes: Record<string, DemoTshirtSize>;
 }
 
+// All six are the same shirt, the CLO3D cut "relaxed-tee" baked into body-service,
+// in different colours. These are its pattern measurements: the size a shopper
+// picks is matched to a baked size by its chest width, so keep them equal.
+// bodyChest follows the European men's letter sizes (EN 13402-3: S 86-94, M 94-102,
+// L 102-110, XL 110-118, XXL 118-129) in equal 8 cm steps, the middle of S to XL.
+// It leaves 14 cm of ease, a relaxed fit.
+const RELAXED_TEE = "relaxed-tee";
+const RELAXED_TEE_SIZES: Record<string, DemoTshirtSize> = {
+    S:   { chest: 52, length: 74, sleeve: 19, shoulder: 45.5, bodyChest: 90 },
+    M:   { chest: 56, length: 76, sleeve: 20, shoulder: 47.5, bodyChest: 98 },
+    L:   { chest: 60, length: 78, sleeve: 21, shoulder: 50, bodyChest: 106 },
+    XL:  { chest: 64, length: 80, sleeve: 22, shoulder: 52.5, bodyChest: 114 },
+    XXL: { chest: 68, length: 82, sleeve: 23, shoulder: 55, bodyChest: 122 },
+};
+
+// colorHex is the fabric colour measured on the flat upper chest of each photo.
 export const DEMO_TSHIRTS: DemoTshirt[] = [
     {
         id: "tshirt-001",
@@ -48,15 +65,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 749.75,
         imageUrl: seededCatalogImageUrl("tshirt-navy.png"),
         colorName: "Midnight Navy",
-        colorHex: "#1a1a2e",
+        colorHex: "#1f2639",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 46, length: 68, sleeve: 19, shoulder: 42 },
-            M:   { chest: 50, length: 70, sleeve: 20, shoulder: 44 },
-            L:   { chest: 54, length: 72, sleeve: 21, shoulder: 46 },
-            XL:  { chest: 58, length: 74, sleeve: 22, shoulder: 48 },
-            XXL: { chest: 62, length: 76, sleeve: 23, shoulder: 50 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
     {
         id: "tshirt-002",
@@ -65,15 +76,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 874.75,
         imageUrl: seededCatalogImageUrl("tshirt-cream.png"),
         colorName: "Vintage Cream",
-        colorHex: "#f5f0e1",
+        colorHex: "#e8e0d3",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 48, length: 69, sleeve: 20, shoulder: 43 },
-            M:   { chest: 52, length: 71, sleeve: 21, shoulder: 45 },
-            L:   { chest: 56, length: 73, sleeve: 22, shoulder: 47 },
-            XL:  { chest: 60, length: 75, sleeve: 23, shoulder: 49 },
-            XXL: { chest: 64, length: 77, sleeve: 24, shoulder: 51 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
     {
         id: "tshirt-003",
@@ -82,15 +87,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 824.75,
         imageUrl: seededCatalogImageUrl("tshirt-green.png"),
         colorName: "Forest Olive",
-        colorHex: "#3d4a2e",
+        colorHex: "#333a2a",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 47, length: 68, sleeve: 19, shoulder: 43 },
-            M:   { chest: 51, length: 70, sleeve: 20, shoulder: 45 },
-            L:   { chest: 55, length: 72, sleeve: 21, shoulder: 47 },
-            XL:  { chest: 59, length: 74, sleeve: 22, shoulder: 49 },
-            XXL: { chest: 63, length: 76, sleeve: 23, shoulder: 51 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
     {
         id: "tshirt-004",
@@ -99,15 +98,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 699.75,
         imageUrl: seededCatalogImageUrl("tshirt-black.png"),
         colorName: "Jet Black",
-        colorHex: "#1a1a1a",
+        colorHex: "#1c1c1c",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 45, length: 67, sleeve: 18, shoulder: 41 },
-            M:   { chest: 49, length: 69, sleeve: 19, shoulder: 43 },
-            L:   { chest: 53, length: 71, sleeve: 20, shoulder: 45 },
-            XL:  { chest: 57, length: 73, sleeve: 21, shoulder: 47 },
-            XXL: { chest: 61, length: 75, sleeve: 22, shoulder: 49 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
     {
         id: "tshirt-005",
@@ -116,15 +109,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 924.75,
         imageUrl: seededCatalogImageUrl("tshirt-burgundy.png"),
         colorName: "Deep Burgundy",
-        colorHex: "#5c1a2a",
+        colorHex: "#561c29",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 48, length: 69, sleeve: 20, shoulder: 44 },
-            M:   { chest: 52, length: 71, sleeve: 21, shoulder: 46 },
-            L:   { chest: 56, length: 73, sleeve: 22, shoulder: 48 },
-            XL:  { chest: 60, length: 75, sleeve: 23, shoulder: 50 },
-            XXL: { chest: 64, length: 77, sleeve: 24, shoulder: 52 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
     {
         id: "tshirt-006",
@@ -133,15 +120,9 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         priceEgp: 799.75,
         imageUrl: seededCatalogImageUrl("tshirt-gray.png"),
         colorName: "Heather Charcoal",
-        colorHex: "#4a4a4a",
+        colorHex: "#4c4c4e",
         styleCode: "MNK-TEE-01",
-        sizes: {
-            S:   { chest: 46, length: 68, sleeve: 19, shoulder: 42 },
-            M:   { chest: 50, length: 70, sleeve: 20, shoulder: 44 },
-            L:   { chest: 54, length: 72, sleeve: 21, shoulder: 46 },
-            XL:  { chest: 58, length: 74, sleeve: 22, shoulder: 48 },
-            XXL: { chest: 62, length: 76, sleeve: 23, shoulder: 50 },
-        },
+        sizes: RELAXED_TEE_SIZES,
     },
 ];
 
@@ -156,6 +137,7 @@ export async function seedDemoTshirts(
             where: { id: t.id },
             update: {
                 garmentColorHex: t.colorHex,
+                garmentCut: RELAXED_TEE,
                 styleCode: t.styleCode,
                 priceEgp: t.priceEgp,
                 imageUrl: t.imageUrl,
@@ -177,6 +159,7 @@ export async function seedDemoTshirts(
                 imageUrl: t.imageUrl,
                 images: [t.imageUrl],
                 garmentColorHex: t.colorHex,
+                garmentCut: RELAXED_TEE,
                 stock: Object.keys(t.sizes).length * 50,
                 isActive: true,
             },
@@ -190,6 +173,7 @@ export async function seedDemoTshirts(
                 sku: `${t.id.toUpperCase()}-${label}`,
                 sizeLabel: label,
                 stock: 50,
+                chestCm: s.bodyChest,
                 garmentChestCm: s.chest,
                 garmentLengthCm: s.length,
                 garmentSleeveCm: s.sleeve,

@@ -352,6 +352,7 @@ model Product {
   embedding       Unsupported("vector(1024)")?
   garmentColorHex String? // garment colour (hex) for the 3D virtual try-on
   tshirtColorHex  String? // garment colour (hex) for the 3D virtual try-on
+  garmentCut      String? // baked cut in the body service; null = the default shirt
   createdAt       DateTime                     @default(now())
   updatedAt       DateTime                     @updatedAt
 

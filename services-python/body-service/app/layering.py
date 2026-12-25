@@ -100,6 +100,9 @@ def split_by_role(categories):
 # but measured: RAISING the margin or the smoothing count makes results worse
 # -- a larger displacement means steeper gradients, and flipped faces return.
 SEAM_MARGIN_M = 0.004
+SEAM_SLOPE = 0.2       # the lift fades by at most 2 mm per cm of cloth, so a
+                       # shirt that hugs the waist shows no ledge at the waistband
+SEAM_FADE_STEPS = 12   # mesh rings the fade may cross
 SEAM_CROP_PAD_M = 0.10
 SEAM_DILATE = 3
 SEAM_SMOOTH = 6
@@ -219,6 +222,11 @@ def reconcile_seam(
         acc = np.zeros_like(depth)
         np.maximum.at(acc, src, depth[dst])
         depth = np.maximum(depth, acc)
+    drop = SEAM_SLOPE * np.linalg.norm(upper_verts[src] - upper_verts[dst], axis=1)
+    for _ in range(SEAM_FADE_STEPS):
+        acc = np.zeros_like(depth)
+        np.maximum.at(acc, src, depth[dst] - drop)
+        depth = np.maximum(depth, acc)
     for _ in range(smooth):
         acc = np.zeros_like(depth)
         np.add.at(acc, src, depth[dst])
@@ -227,6 +235,11 @@ def reconcile_seam(
 
     direction = np.zeros((len(upper_verts), 3))
     direction[idx] = normals
+    for _ in range(SEAM_FADE_STEPS):  # carry the direction up into the faded part
+        acc = np.zeros_like(direction)
+        np.add.at(acc, src, direction[dst])
+        empty = ~direction.any(axis=1)
+        direction[empty] = (acc / deg[:, None])[empty]
     for _ in range(2):
         acc = np.zeros_like(direction)
         np.add.at(acc, src, direction[dst])
@@ -286,6 +299,8 @@ def build_layered_glb(
         gv = layer["verts"] * scale
         gf = layer["faces"]
         tex, uv = layer.get("texture_image"), layer.get("uv")
+        if tex is None and uv is not None:
+            tex = G.solid_texture(layer["color_hex"])
         if tex is not None and uv is not None:
             material = trimesh.visual.material.PBRMaterial(
                 baseColorTexture=tex, metallicFactor=0.0, roughnessFactor=0.75)

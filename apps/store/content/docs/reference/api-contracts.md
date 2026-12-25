@@ -867,6 +867,16 @@ Manage a retailer's subscription for a specific service (activate, change plan, 
 
 Lists all available subscription plans.
 
+### **PATCH** `/api/admin/products/[id]/garment-cut`
+
+Sets the baked shirt a t-shirt is shown with in 3D try-on. Admin-only, because a cut is one client's own design. `null` returns the product to the default shirt.
+
+```json
+{ "garmentCut": "relaxed-tee" }
+```
+
+Returns `{ "productId", "garmentCut", "sizesOutsideCut" }`. `sizesOutsideCut` lists sizes whose flat chest is more than 1 cm from every size of the cut; those are shown with the nearest one. `400` if the cut is not installed or the product is not a t-shirt, `502` if body-service does not answer.
+
 ### **PATCH** `/api/admin/plans/[id]`
 
 Updates a plan's name, quota, or price. Changes take effect for new subscribers only.
@@ -925,6 +935,16 @@ Returns overall system health.
 ### **POST** `/generate-dressed-avatar`
 
 Same optimiser plus a garment. Adds category-specific fields (`garment_waist_cm` etc. for pants; `tshirt_color_hex`, `garment_chest_cm` etc. for tees) and an optional `also_wear` object for a layered second garment. Returns binary `.glb`.
+
+`garment_cut` (tees, also inside `also_wear`) names the cut baked for the product. Without it, or if that cut is not installed, the default shirt is used.
+
+### **GET** `/garment-cuts`
+
+The cuts installed under `models/garments/tee_cuts/`, with the flat chest of each size.
+
+```json
+{ "tshirt": [{ "id": "relaxed-tee", "size_chest_cm": [52, 56, 60, 64, 68] }] }
+```
 
 > The widget never calls this directly — the Store proxy (`/api/tryon`, `/api/avatar`) does.
 

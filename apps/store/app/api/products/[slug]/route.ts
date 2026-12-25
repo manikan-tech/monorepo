@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../lib/prisma";
+import { sortBySize } from "../../../lib/size-order";
 
 export async function GET(
     request: NextRequest,
@@ -55,6 +56,8 @@ export async function GET(
                 { status: 404 }
             );
         }
+
+        product.variants = sortBySize(product.variants);
 
         // ── Color siblings: other active products with the same styleCode.
         const colorSiblings = await prisma.product.findMany({
