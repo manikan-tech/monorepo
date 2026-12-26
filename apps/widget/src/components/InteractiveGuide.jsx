@@ -99,7 +99,7 @@ export default function InteractiveGuide({ widgetStep, isGenerating, restartToke
     arr.push({
       targetId: 'tryon-3d-viewer',
       title: 'Inspect the fit from every angle',
-      text: 'Drag the body to rotate it and scroll to zoom. You can return to the size controls whenever you want to compare the fit.',
+      text: 'Drag to rotate, scroll to zoom. Fit map colours the garment by how tight or loose it is. Pull fabric lets you grab it and see how much room there is.',
       actionHint: 'Drag to rotate · Scroll to zoom',
     })
 

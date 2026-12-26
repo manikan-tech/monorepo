@@ -63,10 +63,18 @@ def test_hem_never_under_the_floor(cuts):
     assert v[:, 1].min() == VERTS[:, 1].min()
 
 
-def test_only_on_the_gender_it_was_baked_for(cuts):
-    install(cuts)
-    assert P.get_pants_cut("jeans", "female") is not None
-    assert P.get_pants_cut("jeans", "male") is None
+def test_anyone_can_wear_it(cuts):
+    delta = install(cuts)
+    assert np.allclose(drape(P.get_pants_cut("jeans", "male"), 78, 175, 39.25), delta[1, 1, 1], atol=1e-6)
+
+
+def test_own_bakes_of_the_other_gender_win(cuts):
+    delta = install(cuts)
+    (cuts / "jeans" / "male").mkdir()
+    np.savez(cuts / "jeans" / "male" / "delta_library.npz", delta=-delta, size_waist_cm=SIZES,
+             build_waist_cm=BUILD, height_cm=HEIGHT, gender="male")
+    assert np.allclose(drape(P.get_pants_cut("jeans", "male"), 78, 175, 39.25), -delta[1, 1, 1], atol=1e-6)
+    assert np.allclose(drape(P.get_pants_cut("jeans", "female"), 78, 175, 39.25), delta[1, 1, 1], atol=1e-6)
 
 
 @pytest.mark.parametrize("name", [None, "", "not-installed", "../jeans", "jeans/../jeans"])

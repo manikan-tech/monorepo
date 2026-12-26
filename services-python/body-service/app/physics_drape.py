@@ -61,6 +61,12 @@ def _frac_index(nodes, value: float) -> float:
     return float(len(nodes) - 1)
 
 
+def _pattern_in(folder: str) -> Optional[np.ndarray]:
+    """Flat length of every face's edges per size (see fit.py), or None."""
+    path = os.path.join(folder, "pattern.npz")
+    return np.load(path)["rest"].astype(np.float64) if os.path.isfile(path) else None
+
+
 class PhysicsDraper:
     """Loads the delta library + clean template once; drapes bodies cheaply.
 
@@ -74,7 +80,7 @@ class PhysicsDraper:
     stomach. A library may also carry `size_chest_cm`, `build_chest_cm` and
     `height_cm`; the constants above are used for any that are missing."""
 
-    def __init__(self, asset_dir: str = _ASSET_DIR):
+    def __init__(self, asset_dir: str = _ASSET_DIR, delta_dir: Optional[str] = None):
         tpl = np.load(os.path.join(asset_dir, "template.npz"))
         self.template_verts = tpl["verts"].astype(np.float64)
         self.template_faces = tpl["faces"].astype(np.int64)
@@ -83,7 +89,8 @@ class PhysicsDraper:
         self.ref_verts = rb["verts"].astype(np.float64)
         self.ref_faces = rb["faces"].astype(np.int64)
 
-        lib = np.load(os.path.join(asset_dir, "delta_library.npz"))
+        # the same shirt baked on the other gender only brings its own library
+        lib = np.load(os.path.join(delta_dir or asset_dir, "delta_library.npz"))
         delta = lib["delta"].astype(np.float32)
 
         def axis(name, default):
@@ -109,6 +116,7 @@ class PhysicsDraper:
             raise ValueError("build_waist_cm needs one waist per build")
 
         self.uv = G._compute_planar_uv(self.template_verts)
+        self.pattern = _pattern_in(asset_dir)
         # Bind the template to the relaxed reference body ONCE (same binding the
         # grid used); deform re-projects it onto each runtime body in-order.
         self.binding = G.bind_garment(self.template_verts, self.ref_verts, self.ref_faces,
@@ -206,16 +214,23 @@ def tee_cuts() -> dict:
 _DRAPERS = {}   # folder -> PhysicsDraper
 
 
-def _draper_in(folder: str) -> PhysicsDraper:
-    if folder not in _DRAPERS:
-        _DRAPERS[folder] = PhysicsDraper(folder)
-    return _DRAPERS[folder]
+def _other_gender(folder: str, gender: str) -> Optional[str]:
+    own = os.path.join(folder, gender)
+    return own if os.path.isfile(os.path.join(own, "delta_library.npz")) else None
 
 
-def get_draper(cut: Optional[str] = None) -> PhysicsDraper:
+def _draper_in(folder: str, gender: str = "male") -> PhysicsDraper:
+    own = _other_gender(folder, gender)
+    if (folder, own) not in _DRAPERS:
+        _DRAPERS[folder, own] = PhysicsDraper(folder, own)
+    return _DRAPERS[folder, own]
+
+
+def get_draper(cut: Optional[str] = None, gender: str = "male") -> PhysicsDraper:
     """The draper for a product's cut, loaded once per process. No cut means the
     default. So does a cut that is missing or broken, with an error in the log:
-    the shopper still sees a shirt."""
+    the shopper still sees a shirt. A cut is baked on men; `<cut>/female` holds
+    the same shirt baked on women, if there is one."""
     for wanted in (cut, DEFAULT_TEE_CUT):
         if not wanted:
             continue
@@ -224,7 +239,7 @@ def get_draper(cut: Optional[str] = None) -> PhysicsDraper:
             logger.error("Tee cut %r is not installed; using the default", wanted)
             continue
         try:
-            return _draper_in(folder)
+            return _draper_in(folder, gender)
         except Exception:
             logger.exception("Tee cut %r does not load; using the default", wanted)
     return _draper_in(_ASSET_DIR)
@@ -246,14 +261,15 @@ class PantsCutDraper:
     one of the product's colours, laid out on that UV map. A colour without a
     picture is shown plain."""
 
-    def __init__(self, folder: str):
+    def __init__(self, folder: str, delta_dir: Optional[str] = None):
         tpl = np.load(os.path.join(folder, "template.npz"))
         self.template_verts = tpl["verts"].astype(np.float64)
         self.template_faces = tpl["faces"].astype(np.int64)
         self.split, self.split_faces = tpl["split"].astype(np.int64), tpl["split_faces"].astype(np.int64)
         self.uv = tpl["uv"].astype(np.float64)
         rb = np.load(os.path.join(folder, "ref_body.npz"))
-        lib = np.load(os.path.join(folder, "delta_library.npz"))
+        # the same trousers baked on the other gender only bring their own library
+        lib = np.load(os.path.join(delta_dir or folder, "delta_library.npz"))
         self.delta = lib["delta"].astype(np.float32)
         self.size_axis, self.build_axis, self.height_axis = (
             [float(x) for x in lib[k]] for k in ("size_waist_cm", "build_waist_cm", "height_cm"))
@@ -262,7 +278,9 @@ class PantsCutDraper:
         if self.delta.shape != want:
             raise ValueError(f"delta shape {self.delta.shape} does not match {want}")
         self.folder = folder
-        self.binding = G.bind_garment(self.template_verts, rb["verts"].astype(np.float64),
+        self.pattern = _pattern_in(folder)
+        self.ref_verts = rb["verts"].astype(np.float64)
+        self.binding = G.bind_garment(self.template_verts, self.ref_verts,
                                       rb["faces"].astype(np.int64), "physics:" + os.path.abspath(folder))
 
     def kinematic_fit(self, body_verts, body_faces, body_mesh=None):
@@ -316,22 +334,25 @@ def pants_cuts() -> dict:
 
 
 def get_pants_cut(cut: Optional[str], gender: str) -> Optional[PantsCutDraper]:
-    """The draper of a product's trouser cut, or None when it has no cut, the cut is
-    missing or broken (logged), or it was baked for the other gender. The caller then
-    shows the general trousers."""
+    """The draper of a product's trouser cut, or None when it has no cut or the cut is
+    missing or broken (logged). The caller then shows the general trousers.
+
+    Anyone can try on anything: `<cut>/<gender>` holds the bakes on that gender's
+    bodies. Without it the other gender's bakes are used, on this shopper's body."""
     if not cut:
         return None
     folder = os.path.join(_PANTS_CUTS_DIR, cut)
     if not _CUT_ID.fullmatch(cut) or not os.path.isdir(folder):
         logger.error("Trouser cut %r is not installed; using the general trousers", cut)
         return None
+    own = _other_gender(folder, gender)
     try:
-        if cut not in _PANTS_CUTS:
-            _PANTS_CUTS[cut] = PantsCutDraper(folder)
+        if (cut, own) not in _PANTS_CUTS:
+            _PANTS_CUTS[cut, own] = PantsCutDraper(folder, own)
+        return _PANTS_CUTS[cut, own]
     except Exception:
         logger.exception("Trouser cut %r does not load; using the general trousers", cut)
         return None
-    return _PANTS_CUTS[cut] if _PANTS_CUTS[cut].gender == gender else None
 
 
 # ─────────────────────────────────────────────────────────────────────────────

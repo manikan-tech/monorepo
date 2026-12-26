@@ -282,7 +282,7 @@ def build_layered_glb(
 
     `layers` is an ordered sequence of dicts:
         {"name", "verts", "faces", "color_hex", "uv" (optional),
-         "texture_image" (optional)}
+         "texture_image" (optional), "fit" (optional, see garment.attach_fit)}
 
     Mirrors garment.build_dressed_glb()'s conventions (uniform height scale
     applied here, textured when a uv+image pair is supplied, flat vertex
@@ -310,6 +310,7 @@ def build_layered_glb(
             r, g, b = G._hex_to_rgb(layer["color_hex"])
             colors = np.tile(np.array([r, g, b, 255], dtype=np.uint8), (len(gv), 1))
             mesh = trimesh.Trimesh(gv, gf, vertex_colors=colors, process=False)
+        G.attach_fit(mesh, layer.get("fit"))
         scene.add_geometry(mesh, node_name=layer["name"], geom_name=layer["name"])
 
     return scene.export(file_type="glb")
