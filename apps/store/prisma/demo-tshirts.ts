@@ -34,12 +34,17 @@ interface DemoTshirt {
     name: string;
     description: string;
     priceEgp: number;
-    imageUrl: string;
+    images: string[];
     colorName: string;
     colorHex: string;
     styleCode: string;
     sizes: Record<string, DemoTshirtSize>;
 }
+
+// Studio pictures of the shirt, rendered from its CLO3D drape. The front view comes
+// first: it is the shop card, and the picture the 2D try-on reads.
+const VIEWS = ["front", "hero", "back", "q1", "neck", "hem"];
+const pictures = (color: string) => VIEWS.map((v) => seededCatalogImageUrl(`relaxed-tee-${color}-${v}.jpg`));
 
 // All six are the same shirt, the CLO3D cut "relaxed-tee" baked into body-service,
 // in different colours. These are its pattern measurements: the size a shopper
@@ -56,14 +61,14 @@ const RELAXED_TEE_SIZES: Record<string, DemoTshirtSize> = {
     XXL: { chest: 68, length: 82, sleeve: 23, shoulder: 55, bodyChest: 122 },
 };
 
-// colorHex is the fabric colour measured on the flat upper chest of each photo.
+// colorHex is the fabric colour, the same in the pictures and in the 3D try-on.
 export const DEMO_TSHIRTS: DemoTshirt[] = [
     {
         id: "tshirt-001",
         name: "Essential Cotton Crew",
         description: "Premium 100% organic cotton crew-neck tee. Soft, breathable fabric with a relaxed modern fit. Pre-shrunk and garment-dyed for a lived-in feel from day one.",
         priceEgp: 749.75,
-        imageUrl: seededCatalogImageUrl("tshirt-navy.png"),
+        images: pictures("navy"),
         colorName: "Midnight Navy",
         colorHex: "#1f2639",
         styleCode: "MNK-TEE-01",
@@ -74,7 +79,7 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         name: "Heritage Organic Tee",
         description: "Clean lines and a timeless silhouette in organic cotton. Ribbed collar, double-stitched hems, and a slightly oversized fit that drapes beautifully.",
         priceEgp: 874.75,
-        imageUrl: seededCatalogImageUrl("tshirt-cream.png"),
+        images: pictures("cream"),
         colorName: "Vintage Cream",
         colorHex: "#e8e0d3",
         styleCode: "MNK-TEE-01",
@@ -85,7 +90,7 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         name: "Explorer Rugged Tee",
         description: "Built for adventure. Heavy-weight cotton with reinforced shoulders. Perfect for layering or wearing solo on the trail.",
         priceEgp: 824.75,
-        imageUrl: seededCatalogImageUrl("tshirt-green.png"),
+        images: pictures("green"),
         colorName: "Forest Olive",
         colorHex: "#333a2a",
         styleCode: "MNK-TEE-01",
@@ -96,7 +101,7 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         name: "Urban Stealth Tee",
         description: "The essential black tee, elevated. Made from ultra-soft ringspun cotton with a contemporary slim fit. Goes with everything.",
         priceEgp: 699.75,
-        imageUrl: seededCatalogImageUrl("tshirt-black.png"),
+        images: pictures("black"),
         colorName: "Jet Black",
         colorHex: "#1c1c1c",
         styleCode: "MNK-TEE-01",
@@ -107,7 +112,7 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         name: "Artisan Dyed Crew",
         description: "Rich garment-dyed burgundy on heavyweight cotton. Each piece develops a unique patina over time. Boxy relaxed fit.",
         priceEgp: 924.75,
-        imageUrl: seededCatalogImageUrl("tshirt-burgundy.png"),
+        images: pictures("burgundy"),
         colorName: "Deep Burgundy",
         colorHex: "#561c29",
         styleCode: "MNK-TEE-01",
@@ -118,7 +123,7 @@ export const DEMO_TSHIRTS: DemoTshirt[] = [
         name: "Metro Blend Tee",
         description: "Cotton-polyester blend for all-day comfort. Moisture-wicking, wrinkle-resistant, and perfect for commute-to-weekend transitions.",
         priceEgp: 799.75,
-        imageUrl: seededCatalogImageUrl("tshirt-gray.png"),
+        images: pictures("gray"),
         colorName: "Heather Charcoal",
         colorHex: "#4c4c4e",
         styleCode: "MNK-TEE-01",
@@ -140,7 +145,8 @@ export async function seedDemoTshirts(
                 garmentCut: RELAXED_TEE,
                 styleCode: t.styleCode,
                 priceEgp: t.priceEgp,
-                imageUrl: t.imageUrl,
+                imageUrl: t.images[0]!,
+                images: t.images,
                 isActive: true,
             },
             create: {
@@ -156,8 +162,8 @@ export async function seedDemoTshirts(
                 fabric: "Cotton",
                 styleCode: t.styleCode,
                 priceEgp: t.priceEgp,
-                imageUrl: t.imageUrl,
-                images: [t.imageUrl],
+                imageUrl: t.images[0]!,
+                images: t.images,
                 garmentColorHex: t.colorHex,
                 garmentCut: RELAXED_TEE,
                 stock: Object.keys(t.sizes).length * 50,
