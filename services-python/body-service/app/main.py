@@ -1421,7 +1421,9 @@ def generate_layered_avatar_mesh(
         up = fitted["upper"]
         up["verts"], info = layering.reconcile_seam(
             up["verts"], up["faces"], lo["verts"], lo["faces"], waistband_y)
-        logger.info("Layered outfit seam reconciled: %s", info)
+        lo["verts"], tucked = layering.tuck_under(
+            lo["verts"], lo["faces"], up["verts"], up["faces"], body_mesh=body_mesh)
+        logger.info("Layered outfit seam reconciled: %s %s", info, tucked)
     else:
         logger.warning("Lower garment has no open boundary; skipping seam reconciliation")
 

@@ -13,6 +13,7 @@ export const FIT_COLORS = [
   [0.35, '#35b3a8'],
   [1.0, '#2f62c9'],
 ]
+const FIT_OPACITY = 0.55
 export const TOO_TIGHT = '#d3122e'
 
 const f = (x) => x.toFixed(3)
@@ -26,9 +27,22 @@ const ramp = FIT_COLORS.slice(1).map(([at, hex], i) =>
 /**
  * Lets a garment material fade between its own fabric and the fit colours, and
  * shade the parts red that are tighter than the fabric can give.
+ * With the fit colours the garment turns see-through, so the body shows under it.
+ * `solid` is how opaque it is in its own fabric.
  * Returns the fade: call it every frame with whether the fit colours should show.
  */
-export function addFitColors(material) {
+export function addFitColors(mesh, solid = 1) {
+  const { material } = mesh
+  // Only the cloth nearest to the viewer is seen through, never the garment's own
+  // back or folds: this hidden copy fills the depth first.
+  const front = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({
+    colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  }))
+  front.raycast = () => {}
+  front.renderOrder = mesh.renderOrder - 0.5
+  front.material.transparent = true          // drawn in order with the garments, after the body
+  mesh.add(front)
+  let clear = null
   const uniforms = { uFit: { value: 0 } }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
@@ -53,7 +67,17 @@ export function addFitColors(material) {
   return function fade(show, delta) {
     const goal = show ? 1 : 0
     const next = THREE.MathUtils.damp(uniforms.uFit.value, goal, 9, delta)
-    uniforms.uFit.value = Math.abs(next - goal) < 0.004 ? goal : next
+    const now = uniforms.uFit.value = Math.abs(next - goal) < 0.004 ? goal : next
+    material.opacity = solid + (FIT_OPACITY - solid) * now
+    if (clear !== material.opacity < 1) {
+      clear = material.opacity < 1
+      material.transparent = clear
+      material.forceSinglePass = true
+      material.needsUpdate = true
+      front.visible = clear
+    }
+    mesh.castShadow = !show && solid === 1    // no shadow of the garment on the body it lets through
+    return now
   }
 }
 

@@ -240,8 +240,73 @@ function close(points, others, reach) {
 }
 
 /**
+ * How far the garment underneath stands off the middle of the body, by height and
+ * direction, as it is right now. The garment on top may not come inside it.
+ */
+function createShell(inner, outer) {
+  let low = Infinity, high = -Infinity
+  for (let i = 1; i < outer.length; i += 3) low = Math.min(low, outer[i])
+  for (let i = 1; i < inner.pos.length; i += 3) high = Math.max(high, inner.pos[i])
+  low -= 0.2; high += 0.1
+  let cx = 0, cz = 0, m = 0
+  for (let i = 0; i < inner.pos.length; i += 3) {
+    if (inner.pos[i + 1] > low + 0.2) { cx += inner.pos[i]; cz += inner.pos[i + 2]; m++ }
+  }
+  cx /= m || 1; cz /= m || 1
+  const AROUND = 160, UP = 0.012
+  const rows = Math.max(Math.ceil((high - low) / UP), 1) + 1
+  const raw = new Float32Array(rows * AROUND), wide = new Float32Array(rows * AROUND)
+  const turn = AROUND / (2 * Math.PI)
+  const mark = (x, y, z) => {
+    const j = Math.round((y - low) / UP)
+    if (j < 0 || j >= rows) return
+    const dx = x - cx, dz = z - cz
+    const i = (Math.round(Math.atan2(dx, dz) * turn) + AROUND) % AROUND
+    const d = Math.sqrt(dx * dx + dz * dz)
+    if (d > raw[j * AROUND + i]) raw[j * AROUND + i] = d
+  }
+  const out = new Float64Array(4)
+  return {
+    update(pos) {
+      raw.fill(0)
+      const index = inner.index
+      for (let i = 0; i < pos.length; i += 3) if (pos[i + 1] > low) mark(pos[i], pos[i + 1], pos[i + 2])
+      for (let t = 0; t < index.length; t += 3) {
+        const a = 3 * index[t], b = 3 * index[t + 1], c = 3 * index[t + 2]
+        if (pos[a + 1] > low) mark((pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3)
+      }
+      for (let j = 0; j < rows; j++) {          // close the holes between the points
+        for (let i = 0; i < AROUND; i++) {
+          let d = 0
+          for (let k = Math.max(j - 1, 0); k <= Math.min(j + 1, rows - 1); k++) {
+            const o = k * AROUND
+            d = Math.max(d, raw[o + i], raw[o + (i + 1) % AROUND], raw[o + (i + AROUND - 1) % AROUND])
+          }
+          wide[j * AROUND + i] = d
+        }
+      }
+    },
+    /** [how far outside the garment below, direction outwards x and z], or null beside it. */
+    at(x, y, z) {
+      const gy = (y - low) / UP
+      if (gy < 0 || gy >= rows - 1) return null
+      const dx = x - cx, dz = z - cz
+      const ga = ((Math.atan2(dx, dz) * turn) + AROUND) % AROUND
+      const j = gy | 0, i = ga | 0, b = gy - j, a = ga - i
+      const o = j * AROUND, n = (i + 1) % AROUND
+      const v0 = wide[o + i % AROUND], v1 = wide[o + n], v2 = wide[o + AROUND + i % AROUND], v3 = wide[o + AROUND + n]
+      if (!v0 || !v1 || !v2 || !v3) return null
+      const d = Math.sqrt(dx * dx + dz * dz) || 1e-6
+      out[0] = d - ((v0 + (v1 - v0) * a) * (1 - b) + (v2 + (v3 - v2) * a) * b)
+      out[1] = dx / d; out[2] = dz / d
+      return out
+    },
+  }
+}
+
+/**
  * garment: { pos, index, fit? } body: { pos, index }, as in the GLB.
- * under / over: points of a second garment worn below or on top of this one.
+ * under: { pos, index } of a garment worn below this one. over: points of one on top.
  */
 export function createCloth({ garment, body, kind, under, over }) {
   const fabric = FABRIC[kind] || FABRIC.tshirt
@@ -358,19 +423,27 @@ export function createCloth({ garment, body, kind, under, over }) {
   const r = new Float64Array(3 * n)
   points.forEach((v, k) => { for (let c = 0; c < 3; c++) r[3 * k + c] = p[3 * v + c] })
   const x = r.slice(), before = r.slice(), v = new Float64Array(3 * n)
-  const overBody = close(r, under, 0.04), below = close(r, over, 0.04)
+  const below = close(r, over, 0.04)
+  const shell = under ? createShell(under, rest) : null
+  shell?.update(under.pos)
+  // where the two rest closer than this, they may stay that close
+  const clearance = (at, i) => {
+    const s = shell?.at(at[3 * i], at[3 * i + 1], at[3 * i + 2])
+    return s ? Math.min(s[0], 0.004) : 0.004
+  }
+  const overInner = Float64Array.from({ length: n }, (_, k) => clearance(r, k))
+  const fineOverInner = Float32Array.from({ length: count }, (_, i) => clearance(p, i))
   const margin = new Float64Array(n), hold = new Float64Array(n)
   for (let k = 0; k < n; k++) {
     const d = field(r[3 * k], r[3 * k + 1], r[3 * k + 2])[0]
-    margin[k] = overBody[k] ? d - 0.001 : Math.min(d, SKIN)     // keeps an outer garment outside the inner one
+    margin[k] = Math.min(d, SKIN)
     const tight = Math.min(Math.max(-fitOf[points[k]], 0), 1.5)
-    hold[k] = fabric.hold * (1 + 6 * tight) * (below[k] ? 25 : 1)
+    hold[k] = fabric.hold * (1 + 6 * tight) * (below[k] ? 8 : 1)
   }
   const fineMargin = new Float32Array(count)
-  const fineOver = close(p, under, 0.03)
   for (let i = 0; i < count; i++) {
     const d = field(p[3 * i], p[3 * i + 1], p[3 * i + 2])[0]
-    fineMargin[i] = fineOver[i] ? d - 0.001 : Math.min(d, SKIN)
+    fineMargin[i] = Math.min(d, SKIN)
   }
 
   const force = new Float64Array(3 * n)
@@ -446,6 +519,12 @@ export function createCloth({ garment, body, kind, under, over }) {
         const out = mx * q[1] + my * q[2] + mz * q[3]
         x[i] -= 0.12 * (mx - out * q[1]); x[i + 1] -= 0.12 * (my - out * q[2]); x[i + 2] -= 0.12 * (mz - out * q[3])
       }
+      const s = shell?.at(x[i], x[i + 1], x[i + 2])
+      if (s && s[0] < overInner[k]) {
+        const push = overInner[k] - s[0]
+        x[i] += push * s[1]; x[i + 2] += push * s[2]
+        x[i] -= 0.1 * (x[i] - before[i] - push * s[1]); x[i + 2] -= 0.1 * (x[i + 2] - before[i + 2] - push * s[2])
+      }
       if (x[i + 1] < floor) x[i + 1] = floor
     }
     for (let i = 0; i < 3 * n; i++) v[i] = (x[i] - before[i]) / h
@@ -463,6 +542,8 @@ export function createCloth({ garment, body, kind, under, over }) {
         const deep = fineMargin[i] - q[0]
         if (deep > 0) { ux += deep * q[1]; uy += deep * q[2]; uz += deep * q[3] }
       }
+      const s = shell?.at(p[3 * i] + ux, p[3 * i + 1] + uy, p[3 * i + 2] + uz)
+      if (s && s[0] < fineOverInner[i] - 1e-6) { const push = fineOverInner[i] - s[0]; ux += push * s[1]; uz += push * s[2] }
       moved[3 * i] = ux; moved[3 * i + 1] = uy; moved[3 * i + 2] = uz
     }
     for (let i = 0; i < fineCount; i++) {
@@ -525,6 +606,14 @@ export function createCloth({ garment, body, kind, under, over }) {
       const k = 3 * grabbed.points[0].k
       return Math.max(field(x[k], x[k + 1], x[k + 2])[0], 0)
     },
+    /** The garment below has moved to `pos`; wakes this one where it is pushed. */
+    follow(pos) {
+      shell.update(pos)
+      for (let k = 0; k < n && !awake; k++) {
+        const s = shell.at(x[3 * k], x[3 * k + 1], x[3 * k + 2])
+        if (s && s[0] < overInner[k] - 5e-4) awake = true
+      }
+    },
     /** Move on by dt. Returns false once the garment is back at rest. */
     step(dt) {
       if (!awake) return false
@@ -541,6 +630,40 @@ export function createCloth({ garment, body, kind, under, over }) {
       const took = now() - began
       if (took > 14 && substeps > 4) substeps--
       return awake
+    },
+  }
+}
+
+/**
+ * Everything the shopper wears, moving together: the garment on top rides on the
+ * one below. garments: [{ pos, index, fit?, kind }], body: { pos, index }.
+ */
+export function createOutfit({ garments, body }) {
+  const upper = garments.findIndex((g) => g.kind !== 'pants')
+  const lower = garments.findIndex((g) => g.kind === 'pants')
+  const both = upper >= 0 && lower >= 0
+  const cloths = garments.map((g, i) => createCloth({
+    garment: g, body, kind: g.kind,
+    under: both && i === upper ? garments[lower] : undefined,
+    over: both && i === lower ? garments[upper].pos : undefined,
+  }))
+  const order = both ? [lower, upper] : garments.map((_, i) => i)
+  const moving = garments.map(() => false)
+  let held = null
+  return {
+    cloths,
+    grab(which, vertex) { held = cloths[which]; held.grab(vertex) },
+    pull(x, y, z) { held?.pull(x, y, z) },
+    release() { held?.release(); held = null },
+    room: () => held?.room() ?? null,
+    /** Returns for every garment whether it is away from its rest. */
+    step(dt) {
+      for (const i of order) {
+        const was = moving[i]
+        moving[i] = cloths[i].step(dt)
+        if (both && i === lower && (was || moving[i])) cloths[upper].follow(cloths[lower].positions)
+      }
+      return moving
     },
   }
 }

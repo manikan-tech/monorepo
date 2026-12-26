@@ -1,24 +1,28 @@
-import { createCloth } from './cloth'
+import { createOutfit } from './cloth'
 
-/* One garment per worker. Every answer hands its buffers over, and the page hands
-   them back with the next request, so nothing is allocated while cloth moves. */
-let cloth = null
+/* The whole outfit in one worker, so its garments can push each other. Every answer
+   hands its buffers over, and the page hands them back with the next request, so
+   nothing is allocated while cloth moves. */
+let outfit = null
 
 self.onmessage = ({ data }) => {
   if (data.type === 'setup') {
-    cloth = createCloth(data.scene)
+    outfit = createOutfit(data.scene)
     self.postMessage({ type: 'ready' })
   } else if (data.type === 'grab') {
-    cloth?.grab(data.vertex)
+    outfit?.grab(data.which, data.vertex)
   } else if (data.type === 'release') {
-    cloth?.release()
+    outfit?.release()
   } else if (data.type === 'step') {
-    if (data.by) cloth.pull(...data.by)
-    const moving = cloth.step(data.dt)
-    const { positions, normals } = data
-    positions.set(cloth.positions)
-    normals.set(cloth.normals)
-    self.postMessage({ type: 'moved', moving, room: cloth.room(), positions, normals },
-      [positions.buffer, normals.buffer])
+    if (data.by) outfit.pull(...data.by)
+    const moving = outfit.step(data.dt).slice()
+    const { shapes } = data
+    outfit.cloths.forEach((cloth, i) => {
+      if (!moving[i]) return
+      shapes[i].positions.set(cloth.positions)
+      shapes[i].normals.set(cloth.normals)
+    })
+    self.postMessage({ type: 'moved', moving, room: outfit.room(), shapes },
+      shapes.flatMap((s) => [s.positions.buffer, s.normals.buffer]))
   }
 }

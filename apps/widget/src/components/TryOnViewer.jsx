@@ -12,6 +12,8 @@ import { makePullable } from '../cloth/pullable'
 // At rest the garment is shown exactly as it was draped. It only moves when the
 // shopper pulls it (`pull`), and then returns to that drape.
 // `fitView` shows how tight or loose it is instead of its own colour.
+const SKIN = new THREE.Color('#c8a88e')
+const PLAIN_BODY = new THREE.Color('#bcc3c9')
 function DressedModel({ url, fitView, pull, onFit, onPullState }) {
   const gltf = useLoader(GLTFLoader, url)
   const meshRef = useRef()
@@ -30,62 +32,59 @@ function DressedModel({ url, fitView, pull, onFit, onPullState }) {
     const garments = []
     let body = null
 
-    scene.traverse((child) => {
-      if (child.isMesh) {
-        // The GLB carries no normals; without them cloth and skin show their triangles.
-        child.geometry.computeVertexNormals()
+    const meshes = []
+    scene.traverse((child) => { if (child.isMesh) meshes.push(child) })    // listed first: garments get a child mesh
+    meshes.forEach((child) => {
+      // The GLB carries no normals; without them cloth and skin show their triangles.
+      child.geometry.computeVertexNormals()
 
-        const textureMap = child.material?.map || null
-        const hasVertexColors = !!child.geometry?.attributes?.color
+      const textureMap = child.material?.map || null
+      const hasVertexColors = !!child.geometry?.attributes?.color
 
-        if (textureMap) {
-          // Textured garment (Phase 4: product photo). Double-sided: thin
-          // garment meshes can fold slightly on themselves (e.g. a subtle
-          // scan-noise pinch at the collar) -- single-sided rendering shows
-          // that as a see-through gap to whatever's behind the canvas.
-          child.material = new THREE.MeshStandardMaterial({
-            map: textureMap,
-            roughness: 1,  // matt: a sheen greys dark cotton
-            metalness: 0.0,
-            envMapIntensity: 0.6,
-            side: THREE.DoubleSide,
-          })
-        } else if (hasVertexColors) {
-          // Flat-colour garment fallback (no product photo available)
-          child.material = new THREE.MeshStandardMaterial({
-            vertexColors: true,
-            roughness: 0.6,
-            metalness: 0.02,
-            envMapIntensity: 0.7,
-            side: THREE.DoubleSide,
-          })
-        } else {
-          // Skin-coloured PBR material (body mesh)
-          child.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#c8a88e'),
-            roughness: 0.55,
-            metalness: 0.05,
-            envMapIntensity: 0.8,
-          })
-        }
-
-        const report = child.userData.fit
-        if (report && child.geometry.attributes._fit) {
-          const fade = addFitColors(child.material)
-          // A garment that does not go on is shown as a see-through red shape
-          // over the body, so nobody takes it for a picture of how it is worn.
-          if (report.state === 'no') {
-            child.material.transparent = true
-            child.material.opacity = 0.72
-          }
-          garments.push({ mesh: child, report, fade })
-        } else if (!textureMap && !body) {
-          body = child
-        }
-
-        child.castShadow = true
-        child.receiveShadow = true
+      if (textureMap) {
+        // Textured garment (Phase 4: product photo). Double-sided: thin
+        // garment meshes can fold slightly on themselves (e.g. a subtle
+        // scan-noise pinch at the collar) -- single-sided rendering shows
+        // that as a see-through gap to whatever's behind the canvas.
+        child.material = new THREE.MeshStandardMaterial({
+          map: textureMap,
+          roughness: 1,  // matt: a sheen greys dark cotton
+          metalness: 0.0,
+          envMapIntensity: 0.6,
+          side: THREE.DoubleSide,
+        })
+      } else if (hasVertexColors) {
+        // Flat-colour garment fallback (no product photo available)
+        child.material = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.6,
+          metalness: 0.02,
+          envMapIntensity: 0.7,
+          side: THREE.DoubleSide,
+        })
+      } else {
+        // Skin-coloured PBR material (body mesh)
+        child.material = new THREE.MeshStandardMaterial({
+          color: SKIN.clone(),
+          roughness: 0.55,
+          metalness: 0.05,
+          envMapIntensity: 0.8,
+        })
       }
+
+      const report = child.userData.fit
+      if (report && child.geometry.attributes._fit) {
+        child.renderOrder = report.category === 'pants' ? 1 : 2       // the outer garment last
+        // A garment that does not go on is shown as a see-through red shape
+        // over the body, so nobody takes it for a picture of how it is worn.
+        const fade = addFitColors(child, report.state === 'no' ? 0.72 : 1)
+        garments.push({ mesh: child, report, fade })
+      } else if (!textureMap && !body) {
+        body = child
+      }
+
+      child.castShadow = true
+      child.receiveShadow = true
     })
 
     return { scene, garments, body }
@@ -95,7 +94,10 @@ function DressedModel({ url, fitView, pull, onFit, onPullState }) {
 
   // Fade between the fabric and the fit colours
   useFrame((_, delta) => {
-    for (const { fade } of garments) fade(fitView, delta)
+    let shown = 0
+    for (const { fade } of garments) shown = fade(fitView, delta)
+    // a neutral body under the see-through garment keeps the fit colours true
+    body?.material.color.lerpColors(SKIN, PLAIN_BODY, shown)
   })
 
   return (
@@ -121,32 +123,22 @@ const plain = (mesh) => ({
 
 function PullFabric({ garments, body, onState }) {
   const { gl, camera } = useThree()
-  const cloths = useRef([])
+  const cloth = useRef(null)
   const shown = useRef(null)
 
   useEffect(() => {
-    // a garment that does not go on has nothing to pull
-    const worn = garments.filter((g) => g.report.state !== 'no')
-    const parts = worn.map((g) => plain(g.mesh))
-    const upper = worn.findIndex((g) => g.report.category !== 'pants')
-    const lower = worn.findIndex((g) => g.report.category === 'pants')
-    const both = upper >= 0 && lower >= 0
-    const skin = plain(body)
-    const made = worn.map((g, i) => makePullable(g.mesh, {
-      garment: parts[i],
-      body: skin,
-      kind: g.report.category,
-      under: both && i === upper ? parts[lower].pos : undefined,
-      over: both && i === lower ? parts[upper].pos : undefined,
-    }))
-    cloths.current = made
+    const made = makePullable(garments.map((g) => g.mesh), {
+      garments: garments.map((g) => ({ ...plain(g.mesh), kind: g.report.category })),
+      body: plain(body),
+    })
+    cloth.current = made
     let current = true
     onState?.({ ready: false })
-    Promise.all(made.map((c) => c.started)).then(() => current && onState?.({ ready: true }))
+    made.started.then(() => current && onState?.({ ready: true }))
     return () => {
       current = false
-      made.forEach((c) => c.dispose())
-      cloths.current = []
+      made.dispose()
+      cloth.current = null
       onState?.(null)
     }
   }, [garments, body, onState])
@@ -168,25 +160,24 @@ function PullFabric({ garments, body, onState }) {
       ray.setFromCamera(pointer, camera)
     }
     const hitCloth = (e) => {
-      if (!cloths.current.length || !cloths.current.every((c) => c.ready)) return null
+      if (!cloth.current?.ready) return null
       aim(e)
-      const hit = ray.intersectObjects([...cloths.current.map((c) => c.mesh), body], false)[0]
-      const cloth = hit && cloths.current.find((c) => c.mesh === hit.object)
-      return cloth ? { cloth, hit } : null
+      const hit = ray.intersectObjects([...cloth.current.meshes, body], false)[0]
+      // a garment that does not go on has nothing to pull, but it is still in the way
+      return garments.some((g) => g.mesh === hit?.object && g.report.state !== 'no') ? hit : null
     }
     const down = (e) => {
       if (held || e.button > 0) return
-      const found = hitCloth(e)
-      if (!found) return
+      const hit = hitCloth(e)
+      if (!hit) return
       // taken before the orbit controls see it, so the model stays still
       e.stopPropagation(); e.preventDefault()
-      const { cloth, hit } = found
       start.copy(hit.point)
       camera.getWorldDirection(toViewer).negate()
       plane.setFromNormalAndCoplanarPoint(toViewer, start)
-      held = { id: e.pointerId, cloth }
+      held = { id: e.pointerId, cloth: cloth.current, mesh: hit.object }
       canvas.setPointerCapture?.(e.pointerId)
-      cloth.grab(hit.face.a)
+      held.cloth.grab(hit.object, hit.face.a)
       canvas.style.cursor = 'grabbing'
     }
     const move = (e) => {
@@ -200,7 +191,7 @@ function PullFabric({ garments, body, onState }) {
       if (!ray.ray.intersectPlane(plane, hand)) return
       // the hand also comes towards the viewer, so cloth seen from the front lifts off the body
       hand.addScaledVector(toViewer, 0.45 * hand.distanceTo(start))
-      const inverse = held.cloth.mesh.matrixWorld.clone().invert()
+      const inverse = held.mesh.matrixWorld.clone().invert()
       hand.applyMatrix4(inverse).sub(start.clone().applyMatrix4(inverse))
       held.cloth.pull(hand.x, hand.y, hand.z)
     }
@@ -222,16 +213,14 @@ function PullFabric({ garments, body, onState }) {
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
     }
-  }, [gl, camera, body])
+  }, [gl, camera, body, garments])
 
   useFrame((_, delta) => {
-    let room = null
-    for (const c of cloths.current) {
-      c.frame(delta)
-      if (c.room != null) room = c.room
-    }
+    if (!cloth.current) return
+    cloth.current.frame(delta)
+    const room = cloth.current.room
     const cm = room == null ? null : Math.round(room * 100)
-    if (cm !== shown.current && cloths.current.every((c) => c.ready)) {
+    if (cm !== shown.current && cloth.current.ready) {
       shown.current = cm
       onState?.({ ready: true, cm })
     }
