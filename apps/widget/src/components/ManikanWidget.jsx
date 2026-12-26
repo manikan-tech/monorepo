@@ -79,6 +79,8 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
   const [error, setError] = useState(null)
   const [guideRestartToken, setGuideRestartToken] = useState(0)
   const previousUrlRef = useRef(null)
+  // Until the shopper picks a size, the try-on may move to the one measured to fit.
+  const sizePickedRef = useRef(false)
 
   // What the shopper already has on from an earlier product, if it can be
   // layered with this one (a top with a bottom). Read once on mount so it
@@ -250,6 +252,7 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
 
   // Handle size change in try-on view
   const handleSizeChange = async (size) => {
+    sizePickedRef.current = true
     setSelectedSize(size)
     await generateTryOn(size)
   }
@@ -298,6 +301,21 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
       return () => clearTimeout(timer)
     }
   }, [isReturningUser, step, tryOnUrl, isGenerating, error, generateTryOn, recommendedSize])
+
+  // The first size comes from the size chart. When the garment turns out tight or
+  // too small in it and another size fits, open on that one. Only once, and never
+  // after the shopper chose a size.
+  useEffect(() => {
+    const shown = fit?.sizes?.[selectedSize]
+    if (sizePickedRef.current || isGenerating || !fit?.best || fit.best === selectedSize) return undefined
+    if (fit.size !== selectedSize || (shown !== 'no' && shown !== 'tight')) return undefined
+    const timer = setTimeout(() => {
+      sizePickedRef.current = true
+      setSelectedSize(fit.best)
+      generateTryOn(fit.best)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fit, selectedSize, isGenerating, generateTryOn])
 
   return (
     <div className="mw-overlay" onClick={onClose}>
