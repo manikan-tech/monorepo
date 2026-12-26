@@ -1,14 +1,27 @@
 import Image from "next/image";
 import { useState } from "react";
 
-export default function ProductGallery({ imageUrl, productName }: { imageUrl: string; productName: string }) {
+export default function ProductGallery({
+  imageUrl,
+  images = [],
+  productName,
+}: {
+  imageUrl: string;
+  images?: string[];
+  productName: string;
+}) {
   const [imageLoaded, setImageLoaded] = useState(false);
+  const pictures = [...new Set([imageUrl, ...images])].filter(Boolean);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Another product (a colour swatch was clicked) starts on its own main picture.
+  const shown = chosen && pictures.includes(chosen) ? chosen : imageUrl;
 
   return (
+    <div>
     <div className="relative aspect-[3/4] w-full rounded-3xl overflow-hidden bg-[#F3F7F7] shadow-card">
-      {imageUrl && (
+      {shown && (
         <Image
-          src={imageUrl}
+          src={shown}
           alt={productName}
           fill
           sizes="(max-width: 1024px) 100vw, 50vw"
@@ -25,6 +38,26 @@ export default function ProductGallery({ imageUrl, productName }: { imageUrl: st
         </svg>
         <span className="text-xs font-semibold text-forest-900">Try-On Ready</span>
       </div>
+    </div>
+
+    {pictures.length > 1 && (
+      <div className="mt-4 grid grid-cols-7 gap-2">
+        {pictures.map((src, i) => (
+          <button
+            key={src}
+            type="button"
+            onClick={() => setChosen(src)}
+            aria-label={`Picture ${i + 1} of ${pictures.length}`}
+            aria-pressed={src === shown}
+            className={`relative aspect-[3/4] overflow-hidden rounded-xl bg-[#F3F7F7] ring-2 transition ${
+              src === shown ? "ring-gold-500" : "ring-transparent opacity-80 hover:opacity-100"
+            }`}
+          >
+            <Image src={src} alt="" fill sizes="96px" className="object-cover" />
+          </button>
+        ))}
+      </div>
+    )}
     </div>
   );
 }

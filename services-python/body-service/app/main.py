@@ -641,9 +641,11 @@ async def ready():
 
 @app.get("/garment-cuts", dependencies=[Depends(verify_internal_key)])
 async def garment_cuts():
-    """The cuts a product can be given, with the flat chest (cm) of each size."""
+    """The cuts a product can be given, with the flat chest (t-shirts) or waist
+    (trousers) of each size in cm."""
     return {"tshirt": [{"id": cut, "size_chest_cm": sizes}
-                       for cut, sizes in physics_drape.tee_cuts().items()]}
+                       for cut, sizes in physics_drape.tee_cuts().items()],
+            "pants": [{"id": cut, **info} for cut, info in physics_drape.pants_cuts().items()]}
 
 
 @app.post(
@@ -727,9 +729,9 @@ class GarmentLayerPayload(BaseModel):
     garment_chest_cm: Optional[float] = Field(None, description="tshirt sizing")
     garment_waist_cm: Optional[float] = Field(None, description="pants sizing")
     garment_cut: Optional[str] = Field(
-        None, max_length=60, description="tshirt only: id of the cut baked for this "
+        None, max_length=60, description="id of the cut baked for this "
                                          "product (GET /garment-cuts). Omit it for "
-                                         "the default shirt.")
+                                         "the default garment.")
     product_id: Optional[str] = Field(None)
     product_image_url: Optional[str] = Field(None)
 
@@ -758,9 +760,9 @@ class DressedAvatarPayload(BaseModel):
     garment_sleeve_cm: Optional[float] = Field(None)
     garment_shoulder_cm: Optional[float] = Field(None)
     garment_cut: Optional[str] = Field(
-        None, max_length=60, description="tshirt only: id of the cut baked for this "
+        None, max_length=60, description="id of the cut baked for this "
                                          "product (GET /garment-cuts). Omit it for "
-                                         "the default shirt.")
+                                         "the default garment.")
     # Pants-category measurements (flat/half measurements, matching the store's
     # ProductVariant columns). garment_waist_cm drives sizing; the rest are
     # accepted for API completeness and not yet consumed.
@@ -1136,6 +1138,7 @@ def _dressed_glb_physics_pants(
     garment_waist_cm: Optional[float],
     color_hex: str,
     texture_image,
+    garment_cut: Optional[str] = None,
 ):
     """
     Pipeline 2 runtime path for PANTS, either gender. Poses the body with hip
@@ -1153,8 +1156,9 @@ def _dressed_glb_physics_pants(
     Returns None when the drape is unavailable (flag off, missing library, or
     body outside the grid) so the caller falls through to dress_pants().
     """
-    draper = physics_drape.get_pants_draper(model, gender)
-    if draper is None:
+    cut = physics_drape.get_pants_cut(garment_cut, gender)
+    draper = None if cut else physics_drape.get_pants_draper(model, gender)
+    if cut is None and draper is None:
         return None
 
     body_pose = torch.zeros(1, 69, dtype=torch.float32, device=DEVICE)
@@ -1174,6 +1178,13 @@ def _dressed_glb_physics_pants(
 
     # no size chosen -> assume a fitted size (flat waist ~= body waist / 2)
     gwaist = garment_waist_cm if garment_waist_cm is not None else waist_cm / 2.0
+
+    if cut is not None:
+        draped = cut.drape(body_verts, faces, body_waist_cm=waist_cm, height_cm=height_cm,
+                           garment_waist_cm=gwaist)
+        return garment.build_dressed_glb(
+            body_verts, faces, draped[cut.split], cut.split_faces, color_hex, height_cm / 100.0,
+            garment_uv=cut.uv, texture_image=cut.fabric(color_hex))
 
     result = draper.drape(
         body_verts, faces, lbs_weights,
@@ -1204,6 +1215,11 @@ def _fit_one_layer(model, sex, category, body_verts, body_faces, lbs_weights,
     Returns (verts, faces, uv).
     """
     if category == "pants":
+        cut = physics_drape.get_pants_cut(garment_cut, sex)
+        if cut is not None:
+            v = cut.drape(body_verts, body_faces, body_waist_cm=waist_cm, height_cm=height_cm,
+                          garment_waist_cm=garment_waist_cm or waist_cm / 2.0)
+            return v, cut.template_faces, None      # split along the seams when drawn
         draper = physics_drape.get_pants_draper(model, sex)
         if draper is not None:
             res = draper.drape(body_verts, body_faces, lbs_weights,
@@ -1329,7 +1345,12 @@ def generate_layered_avatar_mesh(
     for role in ("lower", "upper"):      # lower first so the tee draws over it
         item = fitted[role]
         spec = item["spec"]
-        tex = _garment_texture(spec["category"], spec.get("product_image_url"), spec["color_hex"])
+        cut = physics_drape.get_pants_cut(spec.get("garment_cut"), sex) if role == "lower" else None
+        if cut is not None:
+            item = {"verts": item["verts"][cut.split], "faces": cut.split_faces, "uv": cut.uv}
+            tex = cut.fabric(spec["color_hex"])
+        else:
+            tex = _garment_texture(spec["category"], spec.get("product_image_url"), spec["color_hex"])
         layers.append({
             "name": spec["category"],
             "verts": item["verts"], "faces": item["faces"],
@@ -1377,7 +1398,9 @@ def generate_dressed_avatar_mesh_v2(
     tshirt_color_hex, shading preserved); otherwise it falls back to a flat
     tshirt_color_hex fill.
     """
-    texture_image = _garment_texture(category, product_image_url, tshirt_color_hex)
+    # a trouser cut brings its own cloth picture, so the product photo is not needed
+    own_cloth = category == "pants" and physics_drape.get_pants_cut(garment_cut, sex) is not None
+    texture_image = None if own_cloth else _garment_texture(category, product_image_url, tshirt_color_hex)
     # Step 1: solve the body shape (same optimiser as the plain avatar)
     model, rings = _load_smpl_model(sex)
     betas = solve_betas(
@@ -1402,7 +1425,7 @@ def generate_dressed_avatar_mesh_v2(
             try:
                 glb = _dressed_glb_physics_pants(
                     model, sex, betas, height_cm, waist_cm,
-                    garment_waist_cm, tshirt_color_hex, texture_image,
+                    garment_waist_cm, tshirt_color_hex, texture_image, garment_cut,
                 )
                 if glb is not None:
                     return glb

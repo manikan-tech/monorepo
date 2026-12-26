@@ -212,7 +212,7 @@ export default function ProductDetailPage() {
 
         {/* Left Column: Image Gallery */}
         <div className="animate-fade-in-up" style={{ animationDelay: '50ms' }}>
-          <ProductGallery imageUrl={product.imageUrl} productName={product.name} />
+          <ProductGallery imageUrl={product.imageUrl} images={product.images} productName={product.name} />
         </div>
 
         {/* Right Column: Details */}

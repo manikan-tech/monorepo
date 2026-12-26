@@ -5,7 +5,7 @@ import Link from "next/link";
 import RetailerDetailToggle from "./RetailerDetailToggle";
 import RetailerServicesManagement from "./RetailerServicesManagement";
 import ProductCuts from "./ProductCuts";
-import { fetchTeeCuts } from "../../../../lib/garment-cuts";
+import { fetchCuts } from "../../../../lib/garment-cuts";
 import { SERVICES } from "../../../../lib/service-keys";
 
 const SERVICE_LABELS: Record<(typeof SERVICES)[number], string> = {
@@ -79,13 +79,13 @@ export default async function RetailerDetailPage({
     ? widgetSettings.allowedOrigins.filter(o => typeof o === "string") 
     : [];
 
-  const [tees, cuts] = await Promise.all([
+  const [cutProducts, cuts] = await Promise.all([
     prisma.product.findMany({
-      where: { retailerId: retailer.id, category: "tshirt" },
-      select: { id: true, name: true, productCode: true, garmentCut: true },
-      orderBy: { name: "asc" },
+      where: { retailerId: retailer.id, category: { in: ["tshirt", "pants"] } },
+      select: { id: true, name: true, productCode: true, garmentCut: true, category: true },
+      orderBy: [{ category: "desc" }, { name: "asc" }],
     }),
-    fetchTeeCuts(),
+    fetchCuts(),
   ]);
 
   const plans = await prisma.plan.findMany({
@@ -166,7 +166,10 @@ export default async function RetailerDetailPage({
             allPlans={allPlans}
           />
 
-          <ProductCuts products={tees} cuts={cuts?.map((c) => c.id) ?? null} />
+          <ProductCuts
+            products={cutProducts}
+            cuts={cuts && { tshirt: cuts.tshirt.map((c) => c.id), pants: cuts.pants.map((c) => c.id) }}
+          />
         </div>
         <div className="space-y-6 animate-fade-up" style={{ animationDelay: "200ms" }}>
           <div className="bg-white rounded-2xl shadow-card border border-manikan-border p-6 h-full flex flex-col">

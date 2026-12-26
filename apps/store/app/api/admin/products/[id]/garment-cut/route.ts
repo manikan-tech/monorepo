@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "../../../../../lib/admin-auth";
-import { fetchTeeCuts, sizesOutsideCut } from "../../../../../lib/garment-cuts";
+import { fetchCuts, sizesOutsideCut } from "../../../../../lib/garment-cuts";
 import { prisma } from "../../../../../lib/prisma";
 
 // ─── PATCH /api/admin/products/[id]/garment-cut ───
 // Body: { "garmentCut": "relaxed-tee" } or { "garmentCut": null } for the
-// default shirt. Admin-only: retailers must not be able to put another client's
+// default garment. Admin-only: retailers must not be able to put another client's
 // design on their own product.
 export async function PATCH(
   request: NextRequest,
@@ -44,23 +44,26 @@ export async function PATCH(
 
     let sizesOutside: string[] = [];
     if (garmentCut !== null) {
-      if (product.category !== "tshirt") {
+      if (product.category !== "tshirt" && product.category !== "pants") {
         return NextResponse.json(
-          { error: "Only t-shirts can have their own cut" },
+          { error: "Only t-shirts and trousers can have their own cut" },
           { status: 400 }
         );
       }
-      const cuts = await fetchTeeCuts();
+      const cuts = await fetchCuts();
       if (!cuts) {
         return NextResponse.json(
           { error: "The body service did not answer, so the cut could not be checked" },
           { status: 502 }
         );
       }
-      const cut = cuts.find((c) => c.id === garmentCut);
+      const cut =
+        product.category === "pants"
+          ? cuts.pants.find((c) => c.id === garmentCut)
+          : cuts.tshirt.find((c) => c.id === garmentCut);
       if (!cut) {
         return NextResponse.json(
-          { error: `Cut "${garmentCut}" is not installed in the body service` },
+          { error: `Cut "${garmentCut}" is not installed for this kind of product in the body service` },
           { status: 400 }
         );
       }
