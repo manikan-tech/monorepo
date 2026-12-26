@@ -67,6 +67,12 @@ export default function ProductGallery({
       </div>
     </div>
 
+    {no3D && (
+      <p className="mt-3 text-center text-xs text-forest-700/70">
+        The 3D view needs graphics acceleration, which is off in this browser. Showing photos instead.
+      </p>
+    )}
+
     {pictures.length + (has3D ? 1 : 0) > 1 && (
       <div className="mt-4 grid grid-cols-5 sm:grid-cols-6 gap-2">
         {has3D && (

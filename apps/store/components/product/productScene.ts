@@ -18,6 +18,8 @@ type Options = {
   /** Load the sharper pictures when the shopper zooms in. */
   allowHd: boolean;
   onInteract?: () => void;
+  /** The graphics driver dropped the page; the drawing is gone. */
+  onLost?: () => void;
 };
 
 export type ProductScene = {
@@ -58,11 +60,17 @@ function disposeModel(model: THREE.Object3D) {
 }
 
 export function createProductScene(host: HTMLElement, options: Options): ProductScene {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  // Asked for here, not by three.js: a browser with 3D switched off then gets the photos
+  // quietly instead of a list of errors.
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("webgl2", {
+    alpha: true, antialias: true, depth: true, stencil: false, powerPreference: "high-performance",
+  });
+  if (!context) throw new Error("This browser has no 3D graphics");
+  const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
-  const canvas = renderer.domElement;
   canvas.style.cssText = "display:block;width:100%;height:100%;outline:none;cursor:grab";
   host.appendChild(canvas);
 
@@ -231,6 +239,8 @@ export function createProductScene(host: HTMLElement, options: Options): Product
   controls.addEventListener("start", take);
   controls.addEventListener("end", letGo);
   canvas.addEventListener("pointerleave", leave);
+  const lost = () => { if (!disposed) options.onLost?.(); };
+  canvas.addEventListener("webglcontextlost", lost);
   document.addEventListener("visibilitychange", wake);
   const sizes = new ResizeObserver(resize);
   sizes.observe(host);
@@ -302,6 +312,7 @@ export function createProductScene(host: HTMLElement, options: Options): Product
       sight.disconnect();
       document.removeEventListener("visibilitychange", wake);
       canvas.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("webglcontextlost", lost);
       controls.dispose();
       if (model) disposeModel(model);
       shadow.geometry.dispose();

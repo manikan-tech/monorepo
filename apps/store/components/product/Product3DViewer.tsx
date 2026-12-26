@@ -46,6 +46,7 @@ export default function Product3DViewer({
         scene.current = createProductScene(host.current, {
           reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           allowHd: !nav.connection?.saveData && (nav.deviceMemory ?? 8) >= 4,
+          onLost: () => { if (!gone) unavailable.current(); },
           onInteract: () => {
             setHint(false);
             try { localStorage.setItem(HINT_SEEN_KEY, "1"); } catch { /* private mode */ }
