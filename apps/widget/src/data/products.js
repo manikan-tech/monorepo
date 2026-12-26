@@ -24,7 +24,7 @@ export const PRODUCTS = [
     price: 749.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-navy.png',
+    image: '/products/relaxed-tee-navy-front.jpg',
     color_name: 'Midnight Navy',
     color_hex: '#1f2639',
     sizes: {
@@ -42,7 +42,7 @@ export const PRODUCTS = [
     price: 874.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-cream.png',
+    image: '/products/relaxed-tee-cream-front.jpg',
     color_name: 'Vintage Cream',
     color_hex: '#e8e0d3',
     sizes: {
@@ -60,7 +60,7 @@ export const PRODUCTS = [
     price: 824.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-green.png',
+    image: '/products/relaxed-tee-green-front.jpg',
     color_name: 'Forest Olive',
     color_hex: '#333a2a',
     sizes: {
@@ -78,7 +78,7 @@ export const PRODUCTS = [
     price: 699.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-black.png',
+    image: '/products/relaxed-tee-black-front.jpg',
     color_name: 'Jet Black',
     color_hex: '#1c1c1c',
     sizes: {
@@ -96,7 +96,7 @@ export const PRODUCTS = [
     price: 924.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-burgundy.png',
+    image: '/products/relaxed-tee-burgundy-front.jpg',
     color_name: 'Deep Burgundy',
     color_hex: '#561c29',
     sizes: {
@@ -114,7 +114,7 @@ export const PRODUCTS = [
     price: 799.75,
     currency: 'EGP',
     category: 'T-Shirts',
-    image: '/products/tshirt-gray.png',
+    image: '/products/relaxed-tee-gray-front.jpg',
     color_name: 'Heather Charcoal',
     color_hex: '#4c4c4e',
     sizes: {

@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:lib": "vite build --config vite.lib.config.js",
     "lint": "eslint .",
+    "test": "node --test src/",
     "preview": "vite preview"
   },
   "dependencies": {

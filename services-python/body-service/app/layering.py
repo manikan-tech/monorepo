@@ -51,6 +51,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 
 from . import garment as G
 
@@ -107,6 +108,12 @@ SEAM_CROP_PAD_M = 0.10
 SEAM_DILATE = 3
 SEAM_SMOOTH = 6
 SEAM_FLIP_ITERS = 8
+TUCK_MARGIN_M = 0.003
+TUCK_ROUNDS = 5
+TUCK_SKIN_M = 0.001
+TUCK_REACH_M = 0.12    # farther out than this is not a fold of the same place
+TUCK_SLOPE = 0.35
+TUCK_FADE_STEPS = 10
 
 
 def _edges(faces: np.ndarray) -> np.ndarray:
@@ -272,6 +279,100 @@ def reconcile_seam(
     }
 
 
+def tuck_under(
+    lower_verts: np.ndarray,
+    lower_faces: np.ndarray,
+    upper_verts: np.ndarray,
+    upper_faces: np.ndarray,
+    margin: float = TUCK_MARGIN_M,
+    rounds: int = TUCK_ROUNDS,
+    body_mesh: Optional[trimesh.Trimesh] = None,
+) -> Tuple[np.ndarray, dict]:
+    """Press the parts of the lower garment that still stick out through the upper
+    one back under it, as the weight of a shirt flattens the folds of loose jeans.
+
+    `reconcile_seam` lifts the shirt over the trousers, but only at the shirt's own
+    points and towards their nearest cloth. A deep fold standing off the hip comes
+    out between them. Only cloth the shirt covers is moved, and what hangs out below
+    the hem follows smoothly.
+    """
+    e = np.sort(np.concatenate([upper_faces[:, [0, 1]], upper_faces[:, [1, 2]], upper_faces[:, [2, 0]]]), axis=1)
+    key = e[:, 0] * len(upper_verts) + e[:, 1]
+    uniq, inverse, counts = np.unique(key, return_inverse=True, return_counts=True)
+    open_edge = (counts[inverse] == 1).reshape(3, -1).T       # per face: edges 0-1, 1-2, 2-0
+    ref = trimesh.Trimesh(upper_verts, upper_faces, process=False)
+    src, dst, deg = _adjacency(lower_faces, len(lower_verts))
+    near = np.where(lower_verts[:, 1] > upper_verts[:, 1].min() - 0.01)[0]
+    out, left = lower_verts.copy(), 0
+    # A ridge can also come through between its points, so the middle of every edge and
+    # face counts too. Each row of `parts` is one place: the points it is the middle of.
+    # Only where the two cloths are close: deep inside there is nothing to find.
+    gap = np.full(len(lower_verts), -np.inf)
+    d, i = cKDTree(upper_verts).query(lower_verts[near], workers=-1)
+    vn = ref.vertex_normals[i]
+    gap[near] = np.where(d < TUCK_REACH_M, np.einsum("nk,nk->n", lower_verts[near] - upper_verts[i], vn), -np.inf)
+    near = near[gap[near] > -0.03]
+    is_near = gap > -0.02
+    e = _edges(lower_faces)
+    e, f = e[is_near[e].any(axis=1)], lower_faces[is_near[lower_faces].any(axis=1)]
+    parts = np.concatenate([np.repeat(near[:, None], 3, 1), e[:, [0, 1, 1]], f])
+    weight = np.concatenate([np.full((len(near), 3), 1 / 3), np.tile([0.5, 0.25, 0.25], (len(e), 1)),
+                             np.full((len(f), 3), 1 / 3)])
+    for _ in range(rounds):
+        if not len(parts):
+            break
+        at = np.einsum("nk,nkj->nj", weight, out[parts])
+        closest, _dist, tri = G.closest_on_body(ref, at)
+        normals = ref.face_normals[tri]
+        signed = np.einsum("nk,nk->n", at - closest, normals)
+        # nearest to the hem itself: this cloth hangs out below the shirt
+        bary = trimesh.triangles.points_to_barycentric(ref.triangles[tri], closest)
+        beyond = (open_edge[tri] & (bary[:, [2, 0, 1]] < 1e-4)).any(axis=1)
+        need = np.where(beyond | (signed > TUCK_REACH_M), 0.0, np.maximum(0.0, signed + margin))
+        left = int((need > margin).sum())
+        if not left:
+            break
+        push = np.zeros_like(out)
+        order = np.argsort(need)                 # of all that ask a point to move, the deepest wins
+        order = order[need[order] > 0]
+        for corner in range(3):
+            deeper = need[order] > np.linalg.norm(push[parts[order, corner]], axis=1)
+            push[parts[order[deeper], corner]] = -(normals * need[:, None])[order[deeper]]
+        size = np.linalg.norm(push, axis=1)
+        required, asked = size.copy(), push.copy()
+        # let the push fade over the cloth around it, so a fold is flattened, not cut
+        step = TUCK_SLOPE * np.linalg.norm(out[src] - out[dst], axis=1)
+        for _ in range(TUCK_FADE_STEPS):
+            acc = np.zeros_like(size)
+            np.maximum.at(acc, src, size[dst] - step)
+            size = np.maximum(size, acc)
+            spread = np.zeros_like(push)
+            np.add.at(spread, src, push[dst])
+            empty = ~push.any(axis=1)
+            push[empty] = (spread / deg[:, None])[empty]
+        unit = push / np.maximum(np.linalg.norm(push, axis=1), 1e-12)[:, None]
+        move = unit * size[:, None]
+        for _ in range(4):
+            acc = np.zeros_like(move)
+            np.add.at(acc, src, move[dst])
+            move = 0.5 * move + 0.5 * acc / deg[:, None]
+        # smoothing must not leave a point outside again
+        way = asked / np.maximum(required, 1e-12)[:, None]
+        move += way * np.maximum(0.0, required - np.einsum("ij,ij->i", move, way))[:, None]
+        out = out + move
+        # only cloth near the shirt, or moved just now, can still be outside
+        go_on = (signed > -margin) | (np.linalg.norm(move, axis=1) > 1e-6)[parts].any(axis=1)
+        parts, weight = parts[go_on], weight[go_on]
+    pressed = np.where(np.linalg.norm(out - lower_verts, axis=1) > 1e-6)[0]
+    if body_mesh is not None and len(pressed):       # flattened against the skin, not into it
+        closest, _dist, tri = G.closest_on_body(body_mesh, out[pressed])
+        normals = body_mesh.face_normals[tri]
+        deep = TUCK_SKIN_M - np.einsum("nk,nk->n", out[pressed] - closest, normals)
+        out[pressed] += normals * np.clip(deep, 0.0, None)[:, None]
+    moved = np.linalg.norm(out - lower_verts, axis=1)
+    return out, {"tucked": int((moved > 1e-6).sum()), "tucked_max_mm": round(float(moved.max() * 1000), 1), "left": left}
+
+
 def build_layered_glb(
     body_verts: np.ndarray,
     body_faces: np.ndarray,
@@ -282,7 +383,7 @@ def build_layered_glb(
 
     `layers` is an ordered sequence of dicts:
         {"name", "verts", "faces", "color_hex", "uv" (optional),
-         "texture_image" (optional)}
+         "texture_image" (optional), "fit" (optional, see garment.attach_fit)}
 
     Mirrors garment.build_dressed_glb()'s conventions (uniform height scale
     applied here, textured when a uv+image pair is supplied, flat vertex
@@ -310,6 +411,7 @@ def build_layered_glb(
             r, g, b = G._hex_to_rgb(layer["color_hex"])
             colors = np.tile(np.array([r, g, b, 255], dtype=np.uint8), (len(gv), 1))
             mesh = trimesh.Trimesh(gv, gf, vertex_colors=colors, process=False)
+        G.attach_fit(mesh, layer.get("fit"))
         scene.add_geometry(mesh, node_name=layer["name"], geom_name=layer["name"])
 
     return scene.export(file_type="glb")

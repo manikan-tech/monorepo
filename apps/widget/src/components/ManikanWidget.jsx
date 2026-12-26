@@ -7,6 +7,7 @@ import { generateDressedAvatar, processWidgetFit } from '../lib/api'
 import { recommendSize } from '../lib/recommendSize'
 import { getLayerableGarment, wearGarment, removeGarment } from '../lib/outfit'
 import { fetchProduct, fetchColorSiblings } from '../lib/products'
+import { FIT_COLORS, STATE_TEXT, wontGoOn, zoneName, zoneText } from '../lib/fit'
 
 /* ─────────────────────────────────────────────────────────────────────────
    Manikan Widget — Multi-step SDK integration modal
@@ -60,7 +61,17 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
   )
 
   const [fitResult, setFitResult] = useState(null)
-  const recommendedSize = fitResult?.recommendation?.recommendedSize || localRecommendedSize
+  // What the 3D fit measured on this body: one report per garment worn.
+  const [fitReports, setFitReports] = useState([])
+  const fit = fitReports.find((r) => (r.category === 'pants') === (product.category === 'pants')) || null
+  const otherFit = fitReports.find((r) => r !== fit) || null
+  const advisedSize = fitResult?.recommendation?.recommendedSize || localRecommendedSize
+  // A size chart only knows one number of the body. When the garment itself turns
+  // out too tight there, the size that was measured to fit wins.
+  const measuredState = fit?.sizes?.[advisedSize]
+  const noSizeFits = !!fit?.sizes && !fit.best
+  const recommendedSize = fit?.best && (measuredState === 'no' || measuredState === 'tight')
+    ? fit.best : advisedSize
 
   const [selectedSize, setSelectedSize] = useState(() => isReturningUser ? recommendedSize : 'M')
   const [tryOnUrl, setTryOnUrl] = useState(null)
@@ -68,6 +79,8 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
   const [error, setError] = useState(null)
   const [guideRestartToken, setGuideRestartToken] = useState(0)
   const previousUrlRef = useRef(null)
+  // Until the shopper picks a size, the try-on may move to the one measured to fit.
+  const sizePickedRef = useRef(false)
 
   // What the shopper already has on from an earlier product, if it can be
   // layered with this one (a top with a bottom). Read once on mount so it
@@ -239,6 +252,7 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
 
   // Handle size change in try-on view
   const handleSizeChange = async (size) => {
+    sizePickedRef.current = true
     setSelectedSize(size)
     await generateTryOn(size)
   }
@@ -287,6 +301,21 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
       return () => clearTimeout(timer)
     }
   }, [isReturningUser, step, tryOnUrl, isGenerating, error, generateTryOn, recommendedSize])
+
+  // The first size comes from the size chart. When the garment turns out tight or
+  // too small in it and another size fits, open on that one. Only once, and never
+  // after the shopper chose a size.
+  useEffect(() => {
+    const shown = fit?.sizes?.[selectedSize]
+    if (sizePickedRef.current || isGenerating || !fit?.best || fit.best === selectedSize) return undefined
+    if (fit.size !== selectedSize || (shown !== 'no' && shown !== 'tight')) return undefined
+    const timer = setTimeout(() => {
+      sizePickedRef.current = true
+      setSelectedSize(fit.best)
+      generateTryOn(fit.best)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fit, selectedSize, isGenerating, generateTryOn])
 
   return (
     <div className="mw-overlay" onClick={onClose}>
@@ -471,7 +500,16 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
                   <TryOnViewer
                     modelUrl={tryOnUrl}
                     isLoading={isGenerating}
-                    productColor={product.color_hex}
+                    onFit={setFitReports}
+                    notice={!isGenerating && (
+                      <FitNotice
+                        report={fit}
+                        other={otherFit}
+                        noSizeFits={noSizeFits}
+                        better={noSizeFits ? null : recommendedSize}
+                        onSize={handleSizeChange}
+                      />
+                    )}
                   />
                   {!product.isTryOnEnabled && !tryOnUrl && (
                     <p className="mw-3d-unavailable">A 3D garment preview is not available for this item yet. Your fit recommendation is still ready below.</p>
@@ -532,15 +570,17 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
                           key={size}
                           onClick={() => handleSizeChange(size)}
                           disabled={isGenerating}
-                          className={`mw-tryon-size-pill ${selectedSize === size ? 'active' : ''} ${size === recommendedSize ? 'recommended' : ''}`}
+                          className={`mw-tryon-size-pill ${selectedSize === size ? 'active' : ''} ${size === recommendedSize && !noSizeFits ? 'recommended' : ''} ${fit?.sizes?.[size] === 'no' ? 'wont-go-on' : ''}`}
+                          title={fit?.sizes?.[size] ? STATE_TEXT[fit.sizes[size]] : undefined}
+                          aria-label={fit?.sizes?.[size] ? `${size}: ${STATE_TEXT[fit.sizes[size]]}` : size}
                           id={`tryon-size-${size}`}
                         >
                           {size}
-                          {size === recommendedSize && <span className="mw-rec-dot" />}
+                          {size === recommendedSize && !noSizeFits && <span className="mw-rec-dot" />}
                         </button>
                       ))}
                     </div>
-                    {recommendedSize && (
+                    {recommendedSize && !noSizeFits && (
                       <p className="mw-tryon-rec-text">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-success)" strokeWidth={2}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -551,7 +591,9 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
                   </div>
 
 
-                  {fitResult?.recommendation && (
+                  {fit && !isGenerating && <FitDetails report={fit} />}
+
+                  {fitResult?.recommendation && recommendedSize === advisedSize && !noSizeFits && (
                     <section className="mw-fit-result" aria-live="polite">
                       <p className="mw-fit-result-kicker">AI Fit Result</p>
                       <strong className="mw-fit-result-size">
@@ -634,6 +676,50 @@ export default function ManikanWidget({ product: initialProduct, onClose }) {
   )
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Fit — what the 3D fit measured, in words and centimetres
+   ───────────────────────────────────────────────────────────────────────── */
+const STATE_COLOR = { no: FIT_COLORS[0][1], tight: FIT_COLORS[1][1], good: FIT_COLORS[3][1], loose: FIT_COLORS[5][1] }
+
+/** Shown over the model when a garment does not go on this body. */
+function FitNotice({ report, other, noSizeFits, better, onSize }) {
+  const main = wontGoOn(report)
+  const second = !main && wontGoOn(other)
+  if (!main && !second) return null
+  return (
+    <div className="mw-fit-notice" role="status">
+      <strong>{(main || second).title}</strong>
+      <p>{(main || second).reason}</p>
+      {main && better && (
+        <button type="button" onClick={() => onSize(better)}>Try size {better}</button>
+      )}
+      {main && noSizeFits && <p>No size of this product goes on your measurements.</p>}
+      {second && <p>That is the {other.category === 'pants' ? 'pair of trousers' : 'top'} you brought along.</p>}
+    </div>
+  )
+}
+
+function FitDetails({ report }) {
+  return (
+    <section className="mw-fit-details" aria-live="polite">
+      <h4 className="mw-tryon-label">Fit on your body</h4>
+      <p className="mw-fit-state">
+        <span className="mw-fit-dot" style={{ background: STATE_COLOR[report.state] }} />
+        {STATE_TEXT[report.state]}
+      </p>
+      <ul>
+        {report.zones.map((z) => (
+          <li key={z.zone}>
+            <span className="mw-fit-dot" style={{ background: STATE_COLOR[z.state] }} />
+            <span>{zoneName(z.zone)}</span>
+            <strong>{zoneText(z)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /* ─────────────────────────────────────────────────────────────────────────
    Generating Overlay — shown during body model creation

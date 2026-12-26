@@ -11,6 +11,7 @@ import Modal from "../../../../components/Modal";
 import Manikan3DTryOn from "../../../../components/product/Manikan3DTryOn";
 import FitToolsOnboarding from "../../../../components/product/FitToolsOnboarding";
 import ColorSwatches from "../../../../components/product/ColorSwatches";
+import { productModelUrl } from "../../../lib/product-models";
 
 type Review = {
   id: string;
@@ -212,7 +213,7 @@ export default function ProductDetailPage() {
 
         {/* Left Column: Image Gallery */}
         <div className="animate-fade-in-up" style={{ animationDelay: '50ms' }}>
-          <ProductGallery imageUrl={product.imageUrl} productName={product.name} />
+          <ProductGallery imageUrl={product.imageUrl} images={product.images} productName={product.name} modelUrl={productModelUrl(product)} />
         </div>
 
         {/* Right Column: Details */}

@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 
-type Product = { id: string; name: string; productCode: string; garmentCut: string | null };
+type Product = { id: string; name: string; productCode: string; garmentCut: string | null; category: string | null };
 
-/** Choose the 3D cut each of a retailer's t-shirts is shown with. */
+/** Choose the 3D cut each of a retailer's t-shirts and trousers is shown with. */
 export default function ProductCuts({
   products,
   cuts,
 }: {
   products: Product[];
-  /** Installed cut ids, or null when the body service is down. */
-  cuts: string[] | null;
+  /** Installed cut ids per category, or null when the body service is down. */
+  cuts: { tshirt: string[]; pants: string[] } | null;
 }) {
   const [chosen, setChosen] = useState<Record<string, string | null>>(
     Object.fromEntries(products.map((p) => [p.id, p.garmentCut]))
@@ -33,7 +33,7 @@ export default function ProductCuts({
       setChosen((c) => ({ ...c, [id]: garmentCut }));
       const outside: string[] = data.sizesOutsideCut;
       if (outside.length) {
-        note(`Saved. This cut has no size with the flat chest of: ${outside.join(", ")}. The nearest size is shown.`, true);
+        note(`Saved. This cut has no size with the flat width of: ${outside.join(", ")}. The nearest size is shown.`, true);
       } else {
         note("Saved", false);
       }
@@ -48,7 +48,7 @@ export default function ProductCuts({
     <div className="bg-white rounded-2xl shadow-card border border-manikan-border p-8 animate-fade-up">
       <h2 className="text-lg font-display font-semibold text-forest-900">3D cuts</h2>
       <p className="text-sm text-forest-700/60 mt-1 mb-6">
-        The baked shirt each t-shirt is shown with in the 3D try-on (men only for now).
+        The baked garment each product is shown with in the 3D try-on. A cut only shows on the bodies it was baked on.
       </p>
       {cuts === null && (
         <p className="text-sm text-red-600 mb-4">
@@ -56,12 +56,13 @@ export default function ProductCuts({
         </p>
       )}
       {products.length === 0 ? (
-        <p className="text-sm text-forest-700/60">This retailer has no t-shirts.</p>
+        <p className="text-sm text-forest-700/60">This retailer has no t-shirts or trousers.</p>
       ) : (
         <ul className="divide-y divide-forest-100">
           {products.map((p) => {
             const cut = chosen[p.id] ?? null;
-            const missing = cut !== null && cuts !== null && !cuts.includes(cut);
+            const installed = cuts?.[p.category === "pants" ? "pants" : "tshirt"];
+            const missing = cut !== null && installed !== undefined && !installed.includes(cut);
             const note = notes[p.id];
             return (
               <li key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
@@ -76,11 +77,11 @@ export default function ProductCuts({
                   onChange={(e) => save(p.id, e.target.value || null)}
                   className="text-sm rounded-lg border border-manikan-border bg-white px-3 py-2 text-forest-900 disabled:opacity-50"
                 >
-                  <option value="">Default shirt</option>
-                  {cut !== null && !cuts?.includes(cut) && (
+                  <option value="">{p.category === "pants" ? "Default trousers" : "Default shirt"}</option>
+                  {cut !== null && !installed?.includes(cut) && (
                     <option value={cut}>{missing ? `${cut} (not installed)` : cut}</option>
                   )}
-                  {cuts?.map((c) => (
+                  {installed?.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>

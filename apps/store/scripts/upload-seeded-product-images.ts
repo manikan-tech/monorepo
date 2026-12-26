@@ -53,17 +53,22 @@ async function main() {
 
         const localProducts = await prisma.product.findMany({
             where: { imageUrl: { startsWith: "/products/" } },
-            select: { id: true, imageUrl: true },
+            select: { id: true, imageUrl: true, images: true },
         });
         const knownFiles = new Set(files);
         const updates = localProducts.filter(({ imageUrl }) => knownFiles.has(path.basename(imageUrl)));
 
         await prisma.$transaction(
-            updates.map(({ id, imageUrl }) => {
+            updates.map(({ id, imageUrl, images }) => {
                 const publicUrl = seededCatalogImageUrl(path.basename(imageUrl));
                 return prisma.product.update({
                     where: { id },
-                    data: { imageUrl: publicUrl, images: [publicUrl] },
+                    data: {
+                        imageUrl: publicUrl,
+                        images: images.length > 1
+                            ? images.map((image) => seededCatalogImageUrl(path.basename(image)))
+                            : [publicUrl],
+                    },
                 });
             })
         );

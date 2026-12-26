@@ -210,6 +210,7 @@ export async function POST(request: NextRequest) {
             color_hex: second.product.garmentColorHex,
             garment_chest_cm: second.variant.garmentChestCm,
             garment_waist_cm: second.variant.garmentWaistCm,
+            garment_hip_cm: second.variant.garmentHipCm,
             garment_cut: second.product.garmentCut,
             product_id: second.product.id,
             product_image_url: second.imageUrl,
@@ -251,6 +252,14 @@ export async function POST(request: NextRequest) {
                 garment_cut: product.garmentCut,
                 product_id: product.id,
                 product_image_url: productImageUrl,
+                // Every size, so the fit report can say which ones go on this body.
+                size_label: variant.sizeLabel,
+                size_options: product.variants.map((v) => ({
+                    label: v.sizeLabel,
+                    chest_cm: v.garmentChestCm,
+                    waist_cm: v.garmentWaistCm,
+                    hip_cm: v.garmentHipCm,
+                })),
                 // Omitted entirely when there is no second garment, so the
                 // body-service request is byte-identical to before for every
                 // existing single-garment caller.
